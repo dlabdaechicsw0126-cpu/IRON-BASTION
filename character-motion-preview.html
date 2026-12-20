@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>캐릭터 모션 미리보기</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #101820; color: #eef4f1; font: 15px system-ui, sans-serif; }
+    main { width: min(92vw, 520px); text-align: center; }
+    h1 { margin: 0 0 8px; font-size: 22px; }
+    p { margin: 0 0 16px; color: #aebbb7; }
+    .stage { display: grid; place-items: center; padding: 16px; border: 1px solid #41534c; border-radius: 18px; background-color: #263b35; background-image: linear-gradient(45deg,#30463f 25%,transparent 25%),linear-gradient(-45deg,#30463f 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#30463f 75%),linear-gradient(-45deg,transparent 75%,#30463f 75%); background-size: 24px 24px; background-position: 0 0,0 12px,12px -12px,-12px 0; }
+    canvas { display: block; width: min(82vw, 360px); height: min(82vw, 360px); }
+    .controls { display: flex; justify-content: center; gap: 10px; margin-top: 14px; }
+    button { border: 0; border-radius: 10px; padding: 11px 20px; color: #10221b; background: #8df0c0; font: inherit; font-weight: 750; cursor: pointer; }
+    button[aria-pressed="true"] { background: #f5c768; }
+    #status { min-height: 22px; margin-top: 11px; color: #becbc6; font-size: 13px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>캐릭터 모션 미리보기</h1>
+    <p>걷기와 공격 모션을 팔·다리 관절로 나눠 재생합니다.</p>
+    <div class="stage"><canvas id="preview" width="360" height="360" aria-label="걷기와 공격 모션 미리보기"></canvas></div>
+    <div class="controls">
+      <button id="walkButton" type="button" aria-pressed="true">걷기</button>
+      <button id="attackButton" type="button" aria-pressed="false">공격</button>
+    </div>
+    <div id="status">원본 이미지를 불러오는 중…</div>
+  </main>
+  <script>
+    (() => {
+      const source = new Image();
+      source.src = 'yVwgzJ3nrZ6vok9KmxzxCD8ibIbZGYughvnfo7ZrHjCIoJ5cAHJVha5OGSXV7aFSQZqd6xTsb7iaF4TJlek0dA.webp';
+      const canvas = document.querySelector('#preview');
+      const ctx = canvas.getContext('2d');
+      const status = document.querySelector('#status');
+      const walkButton = document.querySelector('#walkButton');
+      const attackButton = document.querySelector('#attackButton');
+      let rig = null, mode = 'walk', attackStart = 0;
+
+      const shapes = {
+        leftUpperArm: [[[368,216],[421,203],[463,218],[502,254],[518,298],[489,337],[453,373],[414,405],[375,389],[334,357],[297,326],[322,277],[351,238]]],
+        leftForearm: [
+          [[298,315],[340,337],[381,370],[424,396],[470,376],[499,343],[523,316],[544,331],[537,359],[513,397],[479,439],[440,477],[400,504],[359,504],[315,479],[263,449],[202,415],[193,384],[224,348]],
+          [[252,610],[260,586],[290,546],[328,497],[360,455],[386,413],[412,377],[445,347],[474,304],[493,293],[509,304],[504,323],[479,353],[451,389],[429,420],[405,456],[378,492],[347,531],[317,571],[285,616],[270,623]],
+          [[347,421],[346,402],[361,385],[385,389],[415,373],[442,360],[470,367],[479,383],[467,400],[438,411],[416,431],[399,447],[382,440],[366,433]]
+        ],
+        rightUpperArm: [[[601,278],[646,258],[691,268],[729,301],[768,349],[780,388],[752,424],[718,449],[680,430],[646,397],[611,362],[583,326]]],
+        rightForearm: [[[719,391],[754,366],[794,393],[831,427],[844,454],[840,482],[810,515],[767,550],[727,581],[689,599],[656,574],[633,543],[649,502],[680,465],[703,431]]],
+        leftThigh: [[[257,582],[359,572],[480,586],[502,625],[494,690],[480,757],[467,818],[437,830],[383,817],[323,827],[266,812],[235,782],[237,667]]],
+        leftShin: [[[235,772],[280,782],[333,792],[390,784],[467,787],[462,846],[462,879],[474,932],[454,961],[406,971],[222,959],[208,931],[220,864],[228,812]]],
+        rightThigh: [[[474,582],[581,572],[696,583],[721,622],[728,683],[742,752],[761,818],[719,832],[662,816],[610,828],[548,816],[495,800],[480,672]]],
+        rightShin: [[[495,772],[552,783],[615,791],[671,781],[761,787],[780,885],[769,927],[739,954],[709,967],[527,955],[499,928],[503,866]]]
+      };
+
+      function pathPolygons(target, polygons) {
+        target.beginPath();
+        for (const points of polygons) {
+          target.moveTo(points[0][0], points[0][1]);
+          for (let i = 1; i < points.length; i++) target.lineTo(points[i][0], points[i][1]);
+          target.closePath();
+        }
+      }
+
+      function makePart(polygons) {
+        const part = document.createElement('canvas');
+        part.width = source.naturalWidth;
+        part.height = source.naturalHeight;
+        const partCtx = part.getContext('2d');
+        pathPolygons(partCtx, polygons);
+        partCtx.clip();
+        partCtx.drawImage(source, 0, 0);
+        return part;
+      }
+
+      function makeMask(polygons) {
+        const mask = document.createElement('canvas');
+        mask.width = source.naturalWidth;
+        mask.height = source.naturalHeight;
+        const maskCtx = mask.getContext('2d');
+        maskCtx.fillStyle = '#fff';
+        pathPolygons(maskCtx, polygons);
+        maskCtx.fill();
+        return mask;
+      }
+
+      function makeRepair(mask, area, color) {
+        const patch = document.createElement('canvas');
+        patch.width = source.naturalWidth;
+        patch.height = source.naturalHeight;
+        const patchCtx = patch.getContext('2d');
+        patchCtx.fillStyle = color;
+        pathPolygons(patchCtx, [area]);
+        patchCtx.fill();
+        patchCtx.globalCompositeOperation = 'destination-in';
+        patchCtx.drawImage(mask, 0, 0);
+        return patch;
+      }
+
+      function buildRig() {
+        const allLimbs = Object.values(shapes).flat();
+        const limbMask = makeMask(allLimbs);
+        const body = document.createElement('canvas');
+        body.width = source.naturalWidth;
+        body.height = source.naturalHeight;
+        const bodyCtx = body.getContext('2d');
+        bodyCtx.drawImage(source, 0, 0);
+        bodyCtx.globalCompositeOperation = 'destination-out';
+        bodyCtx.drawImage(limbMask, 0, 0);
+        bodyCtx.globalCompositeOperation = 'source-over';
+        bodyCtx.drawImage(makeRepair(limbMask, [[302,252],[377,225],[601,225],[689,260],[719,355],[726,551],[695,615],[610,632],[495,617],[384,632],[326,612],[293,557],[296,375]], '#191b1e'), 0, 0);
+        bodyCtx.drawImage(makeRepair(limbMask, [[242,570],[710,570],[746,674],[759,790],[712,848],[510,855],[263,838],[229,777]], '#262930'), 0, 0);
+        rig = {
+          body,
+          leftUpperArm: makePart(shapes.leftUpperArm),
+          leftForearm: makePart(shapes.leftForearm),
+          rightUpperArm: makePart(shapes.rightUpperArm),
+          rightForearm: makePart(shapes.rightForearm),
+          leftThigh: makePart(shapes.leftThigh),
+          leftShin: makePart(shapes.leftShin),
+          rightThigh: makePart(shapes.rightThigh),
+          rightShin: makePart(shapes.rightShin)
+        };
+        status.textContent = '준비 완료 · 걷기 또는 공격을 눌러보세요.';
+      }
+
+      function drawJointPart(part, root, joint, rootAngle, jointAngle = 0) {
+        ctx.save();
+        ctx.translate(root[0], root[1]);
+        ctx.rotate(rootAngle);
+        ctx.translate(-root[0], -root[1]);
+        if (joint) {
+          ctx.translate(joint[0], joint[1]);
+          ctx.rotate(jointAngle);
+          ctx.translate(-joint[0], -joint[1]);
+        }
+        ctx.drawImage(part, 0, 0);
+        ctx.restore();
+      }
+
+      function drawSlash(progress) {
+        if (progress < .28 || progress > .72) return;
+        const amount = Math.sin((progress - .28) / .44 * Math.PI);
+        ctx.save();
+        ctx.globalAlpha = amount * .9;
+        ctx.strokeStyle = '#fff1b0';
+        ctx.lineWidth = 12;
+        ctx.lineCap = 'round';
+        ctx.shadowColor = '#ffc95d';
+        ctx.shadowBlur = 22;
+        ctx.beginPath();
+        ctx.arc(550, 405, 158, -1.12, .76);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function render(now) {
+        requestAnimationFrame(render);
+        if (!rig) return;
+        const t = now / 1000;
+        let gait = Math.sin(t * 8);
+        let leftShoulder = -gait * .16;
+        let leftElbow = Math.max(0, gait) * .11;
+        let rightShoulder = gait * .15;
+        let rightElbow = Math.max(0, -gait) * .09;
+        let leftHip = gait * .2;
+        let leftKnee = Math.max(0, -gait) * .2;
+        let rightHip = -gait * .2;
+        let rightKnee = Math.max(0, gait) * .2;
+        let lean = gait * .018;
+        let bob = Math.abs(gait) * 1.1;
+        let attackProgress = -1;
+
+        if (mode === 'attack') {
+          attackProgress = Math.min(1, (now - attackStart) / 820);
+          if (attackProgress < .28) {
+            leftShoulder = -.28 * (attackProgress / .28);
+            leftElbow = -.12;
+            rightShoulder = .10;
+            rightElbow = -.05;
+          } else if (attackProgress < .53) {
+            const p = (attackProgress - .28) / .25;
+            leftShoulder = -.28 + p * 1.15;
+            leftElbow = -.12 + p * .32;
+            rightShoulder = .10 - p * .22;
+            rightElbow = -.05 + p * .12;
+          } else if (attackProgress < .78) {
+            const p = (attackProgress - .53) / .25;
+            leftShoulder = .87 - p * .65;
+            leftElbow = .20 - p * .26;
+            rightShoulder = -.12 + p * .10;
+            rightElbow = .07 - p * .10;
+          } else {
+            const p = (attackProgress - .78) / .22;
+            leftShoulder = .22 * (1 - p);
+            leftElbow = -.06 * (1 - p);
+            rightShoulder = -.02 * (1 - p);
+            rightElbow = -.03 * (1 - p);
+          }
+          const brace = Math.sin(attackProgress * Math.PI);
+          leftHip = -.08 * brace;
+          leftKnee = .10 * brace;
+          rightHip = .09 * brace;
+          rightKnee = .12 * brace;
+          lean = .055 * brace;
+          bob = .35 * brace;
+          if (attackProgress >= 1) { mode = 'walk'; updateButtons(); }
+        }
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.globalAlpha = .28;
+        ctx.fillStyle = '#07110f';
+        ctx.beginPath();
+        ctx.ellipse(180, 320, 73, 13, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        const scale = .285;
+        ctx.save();
+        ctx.translate(180, 318 - bob * scale);
+        ctx.scale(scale, scale);
+        ctx.translate(-500, -1000);
+        ctx.translate(500, 620);
+        ctx.rotate(lean);
+        ctx.translate(-500, -620);
+        drawJointPart(rig.leftThigh, [352, 612], null, leftHip);
+        drawJointPart(rig.leftShin, [352, 612], [352, 792], leftHip, leftKnee);
+        drawJointPart(rig.rightThigh, [616, 612], null, rightHip);
+        drawJointPart(rig.rightShin, [616, 612], [616, 792], rightHip, rightKnee);
+        ctx.drawImage(rig.body, 0, 0);
+        drawJointPart(rig.leftUpperArm, [386, 273], null, leftShoulder);
+        drawJointPart(rig.leftForearm, [386, 273], [428, 384], leftShoulder, leftElbow);
+        drawJointPart(rig.rightUpperArm, [640, 304], null, rightShoulder);
+        drawJointPart(rig.rightForearm, [640, 304], [730, 423], rightShoulder, rightElbow);
+        if (attackProgress >= 0) drawSlash(attackProgress);
+        ctx.restore();
+      }
+
+      function updateButtons() {
+        walkButton.setAttribute('aria-pressed', mode === 'walk');
+        attackButton.setAttribute('aria-pressed', mode === 'attack');
+        status.textContent = mode === 'attack' ? '공격 · 팔꿈치와 어깨를 굽혀 휘두릅니다.' : '걷기 · 팔과 다리가 반대 리듬으로 움직입니다.';
+      }
+      walkButton.addEventListener('click', () => { mode = 'walk'; updateButtons(); });
+      attackButton.addEventListener('click', () => { mode = 'attack'; attackStart = performance.now(); updateButtons(); });
+      source.addEventListener('load', () => { buildRig(); requestAnimationFrame(render); });
+      source.addEventListener('error', () => { status.textContent = '원본 WEBP를 불러오지 못했습니다.'; });
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,1509 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Iron Bastion · Tower Defense</title>
+  <style>
+    :root { color-scheme: dark; --bg:#101820; --panel:#1a2731; --mint:#8df0c0; --muted:#9eb0bc; }
+    * { box-sizing:border-box; }
+    body { margin:0; min-height:100vh; background:radial-gradient(ellipse at 50% 0%,#263a43 0,#101820 60%); color:#f1f6f4; font-family:system-ui,"Malgun Gothic",sans-serif; display:grid; place-items:center; padding:24px; }
+    .game { width:min(100%,1020px); }
+    header { display:flex; align-items:end; justify-content:space-between; gap:20px; margin:0 0 16px; }
+    h1 { width:fit-content; margin:0; font-size:clamp(26px,4vw,38px); font-weight:900; letter-spacing:1.8px; text-transform:uppercase; color:#cbd3d8; background:linear-gradient(180deg,#f5f7f8 0%,#aeb8be 22%,#eef1f2 35%,#65727b 52%,#dfe5e8 69%,#7f8b92 100%); -webkit-background-clip:text; background-clip:text; -webkit-text-fill-color:transparent; -webkit-text-stroke:.55px #5b6870; text-shadow:0 1px 0 #fff5,0 3px 8px #0009; }
+    h1::after { content:""; display:block; height:2px; margin-top:3px; background:linear-gradient(90deg,#48545b,#d7dfe3 45%,#68757c 78%,transparent); box-shadow:0 1px 4px #0008; }
+    .subtitle { color:var(--muted); margin-top:5px; font-size:14px; }
+    .unit-slots { display:flex; flex:none; gap:7px; }
+    .unit-slot { position:relative; width:50px; aspect-ratio:1; display:grid; place-items:center; overflow:visible; padding:2px; border:1px solid #87959b; border-radius:8px; background:transparent; }
+    .unit-slot.selected { border:2px solid var(--mint); box-shadow:0 0 10px #8df0c066; }
+    .unit-slot img { display:block; width:100%; height:100%; object-fit:contain; }
+    .unit-slot[data-price]::after { content:attr(data-price); position:absolute; z-index:5; top:calc(100% + 6px); left:50%; transform:translateX(-50%); padding:4px 7px; border:1px solid #526a70; border-radius:7px; background:#101820f2; color:var(--mint); font-size:12px; font-weight:750; white-space:nowrap; opacity:0; pointer-events:none; transition:opacity .12s ease; }
+    .unit-slot[data-price]:hover::after, .unit-slot[data-price]:focus-visible::after { opacity:1; }
+    .stats { display:flex; gap:9px; flex-wrap:wrap; justify-content:flex-end; }
+    .stat { background:#1a2731; border:1px solid #354751; border-radius:12px; padding:9px 13px; min-width:86px; text-align:center; }
+    .stat small { display:block; color:var(--muted); font-size:11px; margin-bottom:2px; }
+    .stat strong { color:var(--mint); font-size:17px; }
+    .hp-stat { min-width:120px; }
+    .hp-gauge { height:7px; margin-top:6px; overflow:hidden; border-radius:999px; background:#101820; }
+    .hp-gauge-fill { display:block; width:100%; height:100%; border-radius:inherit; background:linear-gradient(90deg,#ef7081,#a8ed84); transition:width .2s ease; }
+    .board { position:relative; overflow:hidden; border:1px solid #425760; border-radius:16px; box-shadow:0 20px 60px #0007; background:#253b39; }
+    canvas { display:block; width:100%; height:auto; cursor:crosshair; }
+    .bar { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:14px 2px 0; }
+    .hint { color:var(--muted); font-size:13px; line-height:1.5; }
+    button { border:0; border-radius:11px; background:var(--mint); color:#10221b; font:inherit; font-size:15px; font-weight:750; padding:12px 18px; cursor:pointer; box-shadow:0 4px 0 #4baa7d; transition:transform .12s,filter .12s; }
+    button:hover { filter:brightness(1.08); transform:translateY(-1px); }
+    button:active { transform:translateY(2px); box-shadow:0 2px 0 #4baa7d; }
+    button:disabled { background:#51615e; color:#9aaba6; box-shadow:0 4px 0 #384441; cursor:not-allowed; transform:none; }
+    .actions { display:flex; align-items:center; gap:10px; flex-shrink:0; }
+    button.secondary { background:#43545b; color:#f1f6f4; box-shadow:0 4px 0 #2c3a40; }
+    button.secondary:active { box-shadow:0 2px 0 #2c3a40; }
+    .toast { position:absolute; top:14px; left:50%; transform:translateX(-50%); padding:9px 14px; border-radius:10px; background:#101820e8; border:1px solid #526a70; font-size:13px; pointer-events:none; opacity:0; transition:opacity .2s; white-space:nowrap; }
+    .toast.show { opacity:1; }
+    dialog { width:min(360px,calc(100% - 32px)); border:1px solid #526a70; border-radius:14px; padding:20px; background:#1a2731; color:#f1f6f4; box-shadow:0 20px 60px #0009; font:inherit; }
+    dialog::backdrop { background:#0009; backdrop-filter:blur(2px); }
+    .admin-form { display:grid; gap:12px; }
+    .admin-form h2 { margin:0; font-size:20px; }
+    .admin-form input { width:100%; border:1px solid #526a70; border-radius:8px; padding:10px; background:#101820; color:#f1f6f4; font:inherit; }
+    .admin-form-error { min-height:1.3em; margin:0; color:#ff9c9c; font-size:13px; }
+    .account-actions { display:flex; align-items:center; justify-content:flex-end; gap:10px; margin-top:10px; color:var(--muted); font-size:13px; }
+    .account-actions[hidden] { display:none; }
+    .account-actions button { padding:8px 12px; font-size:13px; }
+    .account-email { color:var(--mint); font-weight:700; }
+    .share-actions { display:flex; align-items:center; justify-content:flex-end; flex-wrap:wrap; gap:10px; margin-top:10px; }
+    .share-actions button { padding:8px 12px; font-size:13px; }
+    .share-note { margin:0 auto 0 0; color:var(--muted); font-size:12px; }
+    .auth-dialog { width:min(420px,calc(100% - 32px)); }
+    .auth-form { display:grid; gap:12px; }
+    .auth-form h2 { margin:0; font-size:22px; }
+    .auth-note { margin:0; color:var(--muted); font-size:12px; line-height:1.5; }
+    .auth-form label { display:grid; gap:6px; font-size:13px; }
+    .auth-form [hidden] { display:none; }
+    .auth-form input { width:100%; border:1px solid #526a70; border-radius:8px; padding:10px; background:#101820; color:#f1f6f4; font:inherit; }
+    .auth-error { min-height:1.3em; margin:0; color:#ff9c9c; font-size:13px; }
+    .auth-dialog-actions { display:flex; justify-content:flex-end; gap:8px; }
+    .auth-switch { padding:0; background:none; color:var(--mint); box-shadow:none; font-size:13px; }
+    .auth-switch:hover { text-decoration:underline; transform:none; }
+    .admin-dialog-actions { display:flex; justify-content:flex-end; gap:8px; }
+    .admin-tools { display:flex; align-items:center; justify-content:flex-end; gap:10px; margin-top:10px; padding:10px; border:1px solid #526a70; border-radius:10px; background:#101a20; }
+    .admin-tools[hidden] { display:none; }
+    .admin-tools-label { margin-right:auto; color:var(--mint); font-size:13px; font-weight:700; }
+    .tower-panel { position:absolute; left:14px; top:14px; z-index:2; width:min(300px,calc(100% - 28px)); padding:13px; border:1px solid #8df0c088; border-radius:13px; background:#101a20f2; box-shadow:0 10px 28px #0008; }
+    .board.placing-unit .tower-panel { pointer-events:none; }
+    .board.placing-unit .tower-panel button { pointer-events:auto; }
+    .tower-panel[hidden] { display:none; }
+    .placement-panel { position:absolute; z-index:2; width:min(230px,calc(100% - 16px)); padding:11px; border:1px solid #8df0c088; border-radius:11px; background:#101a20ee; box-shadow:0 10px 28px #0008; pointer-events:none; }
+    .placement-panel[hidden] { display:none; }
+    .placement-title { display:flex; justify-content:space-between; gap:8px; margin-bottom:7px; font-size:13px; font-weight:750; }
+    .placement-title b { color:var(--mint); white-space:nowrap; }
+    .placement-details { display:grid; grid-template-columns:1fr 1fr; gap:5px 10px; color:#b8c7c5; font-size:11px; }
+    .placement-details b { color:#8df0c0; }
+    .placement-status { margin:7px 0 0; color:#8df0c0; font-size:11px; }
+    .placement-status.invalid { color:#ff9c9c; }
+    .placement-dialog { width:min(360px,calc(100% - 32px)); }
+    .placement-confirmation { display:grid; gap:12px; }
+    .placement-confirmation h2 { margin:0; font-size:20px; }
+    .placement-confirmation p { margin:0; color:var(--muted); line-height:1.5; }
+    .placement-confirm-actions { display:flex; justify-content:flex-end; gap:8px; }
+    .unit-slot.locked { border-color:#71808a; background:#e8e8e8; filter:grayscale(1); }
+    .unit-slot.used { opacity:.55; cursor:not-allowed; }
+    .guide-dialog { width:min(760px,calc(100% - 32px)); max-height:85vh; overflow:auto; }
+    .guide-content { display:grid; gap:14px; }
+    .guide-content h2 { margin:0; font-size:24px; }
+    .guide-content h3 { margin:0 0 7px; color:var(--mint); font-size:16px; }
+    .guide-content p { margin:4px 0; color:#c4d0d3; font-size:13px; line-height:1.55; }
+    .guide-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
+    .guide-entry { padding:12px; border:1px solid #40545c; border-radius:10px; background:#101a20; }
+    .guide-close { justify-self:end; }
+    .tower-panel-title { display:flex; justify-content:space-between; align-items:center; font-weight:750; margin-bottom:10px; }
+    .tower-level { color:#9eb0bc; font-size:11px; font-weight:500; }
+    .tower-stats { display:grid; grid-template-columns:1fr 1fr; gap:7px 12px; margin-bottom:11px; color:#b8c7c5; font-size:13px; }
+    .tower-stats b { color:#8df0c0; }
+    .overheat-block { margin:0 0 11px; color:#b8c7c5; font-size:12px; }
+    .overheat-label { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:5px; }
+    .overheat-gauge { height:8px; overflow:hidden; border:1px solid #6b4937; border-radius:999px; background:#241b19; }
+    .overheat-gauge-fill { display:block; width:0; height:100%; border-radius:inherit; background:linear-gradient(90deg,#e99745,#fb5144); transition:width .12s linear; }
+    .upgrade-actions { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+    .upgrade-actions button { padding:9px 7px; font-size:12px; box-shadow:0 3px 0 #4baa7d; }
+    .castle-upgrade-button { width:100%; padding:9px; font-size:13px; }
+    .tower-remove-button { width:100%; margin-top:8px; padding:8px; background:#a64b4b; color:#fff; box-shadow:0 3px 0 #743232; font-size:13px; }
+    .tower-remove-button:active { box-shadow:0 2px 0 #743232; }
+    .credits-overlay { position:fixed; inset:0; z-index:10000; overflow:hidden; background:#000; color:#fff; }
+    .credits-overlay[hidden] { display:none; }
+    .credits-roll { position:absolute; top:100vh; left:50%; width:min(700px,90vw); transform:translateX(-50%); color:#fff; text-align:center; font-family:system-ui,sans-serif; font-size:clamp(20px,4vw,32px); line-height:1.8; }
+    .credits-roll h2 { margin:0 0 38px; font-size:1.5em; letter-spacing:.08em; }
+    .credits-roll p { margin:18px 0; }
+    .credits-roll.rolling { animation:credits-scroll 22s linear forwards; }
+    @keyframes credits-scroll { to { transform:translate(-50%,calc(-100vh - 100%)); } }
+    @media (max-width:650px) { body{padding:14px} header{align-items:start;flex-direction:column}.unit-slots{align-self:flex-start}.stats{justify-content:flex-start;width:100%}.stat{flex:1;min-width:65px;padding:7px}.bar{align-items:flex-start;flex-direction:column}.bar .actions{width:100%}.bar .actions button{width:auto;flex:1}.hint{font-size:12px} }
+  </style>
+</head>
+<body>
+  <main class="game">
+    <header>
+      <div><h1>Iron Bastion</h1><div class="subtitle">길목에 타워를 세우고 적의 웨이브를 막아내세요.</div></div>
+      <div class="unit-slots" aria-label="유닛 칸">
+        <div class="unit-slot selected" data-unit="1" data-price="60G" role="button" tabindex="0" aria-label="Select unit 1"><img src="turret.png" alt="Iron Stinger"></div>
+        <div class="unit-slot" data-unit="2" data-price="60G" role="button" tabindex="0" aria-label="Select unit 2"><img src="unit-02.png" alt="Iron Hauler"></div>
+        <div class="unit-slot" data-unit="3" data-price="120G" role="button" tabindex="0" aria-label="Select unit 3"><img src="HAYMAK6NFZX4nTgXPKLWfGIZpFyeamuV_YQkKAzkPIX12-p1FWjgvhtn2ugPqqyWb-7E7H56mOM76dJqkpeFtQ.webp" alt="아이언 트라이 포드"></div>
+        <div class="unit-slot" data-unit="4" data-price="200G" role="button" tabindex="0" aria-label="Select unit 4"><img src="iron-forge.png" alt="Iron Forge"></div>
+        <div class="unit-slot locked" data-unit="5" data-price="100웨이브 · 10,000G" role="button" tabindex="0" aria-label="누군가의 녹즙기 잠김: 100웨이브 도달 후 10,000골드로 해금"><img src="pngtree-vector-lock-icon-png-image_318067.jpg" alt="잠김"></div>
+      </div>
+      <div class="stats" aria-live="polite">
+        <div class="stat"><small>골드</small><strong id="gold">120</strong></div>
+        <div class="stat hp-stat"><small>성 HP</small><strong id="lives">100 / 100</strong><div class="hp-gauge" id="hpGauge" role="progressbar" aria-label="성 HP" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100"><span class="hp-gauge-fill" id="hpGaugeFill"></span></div></div>
+        <div class="stat"><small>웨이브</small><strong id="wave">0</strong></div>
+      </div>
+    </header>
+    <div class="board"><canvas id="field" width="960" height="540" aria-label="타워 디펜스 게임 맵"></canvas><div class="toast" id="toast"></div><aside class="placement-panel" id="placementPanel" hidden><div class="placement-title"><span id="placementName"></span><b id="placementPrice"></b></div><div class="placement-details"><span>공격력 <b id="placementDamage"></b></span><span><span id="placementRangeLabel">사거리</span> <b id="placementRange"></b></span><span><span id="placementRateLabel">연사</span> <b id="placementRate"></b></span><span id="placementHeatRow">과열 <b id="placementHeat"></b></span></div><p class="placement-status" id="placementStatus"></p></aside><aside class="tower-panel" id="towerPanel" hidden><div class="tower-panel-title"><span>유닛 정보</span><span class="tower-level" id="towerLevel"></span></div><div class="tower-stats"><span>이름 <b id="towerName"></b></span><span><span id="towerRateLabel">연사 간격</span> <b id="towerRate"></b></span><span>공격력 <b id="towerDamage"></b></span><span><span id="towerRangeLabel">반경</span> <b id="towerRange"></b></span></div><div class="overheat-block" id="overheatBlock" hidden><div class="overheat-label"><span>과열 게이지</span><b id="overheatStatus">0 / 20</b></div><div class="overheat-gauge" role="progressbar" aria-label="과열 게이지" aria-valuemin="0" aria-valuemax="20" aria-valuenow="0"><span class="overheat-gauge-fill" id="overheatFill"></span></div></div><button class="castle-upgrade-button" id="towerUpgrade" type="button"></button><button class="tower-remove-button" id="towerRemove" type="button"></button><div class="tower-level" style="margin-top:8px">유닛에 마우스를 올리고 T를 눌러 강화</div></aside><aside class="tower-panel" id="castlePanel" hidden><div class="tower-panel-title"><span>성 강화</span><span class="tower-level" id="castleLevel"></span></div><div class="tower-stats"><span>성 HP <b id="castleHpText"></b></span></div><button class="castle-upgrade-button" id="castleUpgrade" type="button"></button></aside></div>
+    <div class="bar">
+      <div class="hint">빈 땅을 클릭해 포탑을 설치하세요. 포탑에 마우스를 올리고 <b>T</b>를 누르면 강화됩니다.</div>
+      <div class="actions"><button class="secondary" id="guideButton" type="button">가이드북</button><button class="secondary" id="adminButton" type="button" aria-pressed="false">관리자 모드</button><button class="secondary" id="restartButton" type="button">재시작하기</button><button id="waveButton">웨이브 시작</button></div>
+    </div>
+    <div class="admin-tools" id="adminTools" hidden><span class="admin-tools-label">관리자 도구</span><button class="secondary" id="skipWaveButton" type="button">웨이브 스킵</button><button class="secondary" id="infiniteGoldButton" type="button" aria-pressed="false">돈 무한: 꺼짐</button></div>
+    <div class="account-actions" id="accountActions">
+      <span id="accountStatus">로그인하지 않았습니다</span>
+      <button class="secondary" id="loginButton" type="button">로그인</button>
+      <button id="signupButton" type="button">회원가입</button>
+      <button class="secondary" id="logoutButton" type="button" hidden>로그아웃</button>
+    </div>
+    <div class="share-actions">
+      <p class="share-note" id="shareStatus" aria-live="polite">공유 주소는 배포한 웹사이트 주소입니다. 짧은 링크 발급에는 별도 서비스 연결이 필요합니다.</p>
+      <button class="secondary" id="copyGameLink" type="button">게임 링크 복사</button>
+      <button id="downloadGame" type="button">게임 다운로드</button>
+    </div>
+  </main>
+  <div class="credits-overlay" id="creditsOverlay" hidden aria-hidden="true"><div class="credits-roll" id="creditsRoll"><h2>Iron Bastion</h2><p>만든이: 차승원</p><p>기획자: 차승원</p><p>코딩 프롬자: 차승원</p><p>그외 CODEX, CHATGPT</p></div></div>
+  <dialog id="authDialog" class="auth-dialog" aria-labelledby="authTitle">
+    <form class="auth-form" id="authForm">
+      <h2 id="authTitle">로그인</h2>
+      <p class="auth-note">계정 정보는 이 브라우저에만 저장되는 데모입니다. 다른 기기와 공유되지 않으며 실제 서비스용 보안 인증이 아닙니다.</p>
+      <label id="authNameWrap" hidden>닉네임<input id="authName" type="text" maxlength="30" autocomplete="nickname" /></label>
+      <label>아이디<input id="authUsername" type="text" minlength="3" maxlength="20" pattern="[A-Za-z0-9가-힣_]{3,20}" title="아이디는 한글, 영문, 숫자, 밑줄로 3~20자 입력해 주세요." autocomplete="username" required /></label>
+      <label>비밀번호<input id="authPassword" type="password" minlength="8" autocomplete="current-password" required /></label>
+      <label id="authConfirmWrap" hidden>비밀번호 확인<input id="authConfirm" type="password" minlength="8" autocomplete="new-password" /></label>
+      <p class="auth-error" id="authError" role="alert"></p>
+      <button class="auth-switch" id="authSwitch" type="button">계정이 없으신가요? 회원가입</button>
+      <div class="auth-dialog-actions"><button class="secondary" id="authCancel" type="button">닫기</button><button id="authSubmit" type="submit">로그인</button></div>
+    </form>
+  </dialog>
+  <dialog id="adminDialog" aria-labelledby="adminDialogTitle">
+    <form class="admin-form" id="adminForm">
+      <h2 id="adminDialogTitle">관리자 모드</h2>
+      <label for="adminPassword">비밀번호</label>
+      <input id="adminPassword" type="password" autocomplete="current-password" required />
+      <p class="admin-form-error" id="adminError" role="alert"></p>
+      <div class="admin-dialog-actions"><button class="secondary" id="adminCancel" type="button">취소</button><button type="submit">확인</button></div>
+    </form>
+  </dialog>
+  <dialog id="placementDialog" class="placement-dialog" aria-labelledby="placementDialogTitle">
+    <div class="placement-confirmation">
+      <h2 id="placementDialogTitle">유닛을 설치하시겠습니까?</h2>
+      <p id="placementConfirmText"></p>
+      <div class="placement-confirm-actions"><button class="secondary" id="placementNo" type="button">아니오</button><button id="placementYes" type="button">예</button></div>
+    </div>
+  </dialog>
+  <dialog id="guideDialog" class="guide-dialog" aria-labelledby="guideTitle">
+    <div class="guide-content">
+      <h2 id="guideTitle">Iron Bastion 가이드북</h2>
+      <section><h3>유닛</h3><div class="guide-grid">
+        <article class="guide-entry"><h3>Iron Stinger</h3><p>기본 단일 공격 포탑. 60G, 공격력 4, 1초 간격, 사거리 3칸입니다. 2단계는 6 피해·0.8초·5칸, 3단계는 8 피해·0.5초·7칸입니다.</p></article>
+        <article class="guide-entry"><h3>Iron Hauler</h3><p>지원 유닛. 60G, 2칸 안의 포탑에 공격력 +2를 줍니다. 강화하면 최대 +6과 사거리 6칸까지 증가하며, 유닛 하나가 받는 총 지원 보너스는 최대 +8입니다.</p></article>
+        <article class="guide-entry"><h3>아이언 트라이 포드</h3><p>장거리 연사 포탑. 120G, 3 피해·0.5초 간격·사거리 5칸입니다. 2단계는 4 피해·0.4초·7칸, 3단계는 8 피해·0.2초·10칸입니다. 과열 후 8초간 멈춥니다.</p></article>
+        <article class="guide-entry"><h3>Iron Forge</h3><p>200G. 처음에는 20초마다 체력 100·공격력 20의 골렘을 생성합니다. 강화하면 체력 130/170, 공격력 24/30, 생성 간격 15/10초가 됩니다. 골렘은 최대 2마리까지 활동합니다.</p></article>
+        <article class="guide-entry"><h3>누군가의 녹즙기</h3><p>끝까지 간자의 유닛 마지막 힘을 발휘한다</p></article>
+      </div></section>
+      <section><h3>보스 적</h3><div class="guide-grid">
+        <article class="guide-entry"><h3>처치 보상 한도</h3><p>적 처치 보상은 웨이브당 최대 60G입니다. 해당 웨이브에서 받을 수 있는 처치 보상이 60G 미만이면 원래 금액을 그대로 받습니다. 웨이브 클리어 보상은 별도로 지급됩니다.</p></article>
+        <article class="guide-entry"><h3>기동 보스</h3><p>20웨이브마다 등장. 기본 체력 180, 이동 속도 155, 성 충돌 피해 3, 처치 보상 70G입니다.</p></article>
+        <article class="guide-entry"><h3>중장 보스</h3><p>40웨이브마다 등장. 기본 체력 560, 이동 속도 25, 성 충돌 피해 12, 처치 보상 90G입니다.</p></article>
+        <article class="guide-entry"><h3>증원 보스</h3><p>60웨이브마다 등장. 기본 체력 360, 이동 속도 48, 피해 5, 보상 100G입니다. 4칸 안의 적에게 체력과 공격력 보너스를 줍니다.</p></article>
+        <article class="guide-entry"><h3>포격 보스</h3><p>80웨이브마다 등장. 기본 체력 300, 이동 속도 58, 피해 7, 보상 110G입니다. 성에서 250px 안에 들어오면 1.5초마다 포격합니다.</p></article>
+        <article class="guide-entry"><h3>최종 보스</h3><p>100웨이브 등장. 기본 체력 5,200에 웨이브마다 6%씩 강해지고, 이동 속도 42·피해 18·보상 1,000G입니다. 가까운 유닛을 예고 후 검으로 파괴합니다. 누군가의 녹즙기를 설치하면 초록 레이저가 최종 보스를 처치합니다.</p></article>
+      </div></section>
+      <button class="secondary guide-close" id="guideClose" type="button">닫기</button>
+    </div>
+  </dialog>
+  <script>
+    (() => {
+      const canvas = document.querySelector('#field');
+      const ctx = canvas.getContext('2d');
+      const turretBaseImage = new Image();
+      const turretHeadImage = new Image();
+      const unitTwoImage = new Image();
+      const spawnPortalImage = new Image();
+      const unitThreeTierOneImage = new Image();
+      const unitThreeTierTwoImage = new Image();
+      const unitThreeTierThreeImage = new Image();
+      const ironForgeImage = new Image();
+      const ironForgeSummonImage = new Image();
+      const ironGolemImage = new Image();
+      const ironGolemAttackImages = [new Image(),new Image(),new Image()];
+      const finalBossSwordImage = new Image();
+      const dispenserImage = new Image();
+      const ironGolemAttackFrames = [{width:230,height:258},{width:437,height:387},{width:437,height:387}];
+      const upgradedBaseImage = new Image();
+      const upgradedHeadImage = new Image();
+      const v3BaseImage = new Image();
+      const v3HeadImage = new Image();
+      const fireSounds = Array.from({length:4}, () => {
+        const sound = new Audio('fire-sound.mp3');
+        sound.preload = 'auto';
+        sound.volume = 0.45;
+        return sound;
+      });
+      let fireSoundIndex = 0;
+      turretBaseImage.src = 'turret-base-attached.png';
+      turretHeadImage.src = 'turret-head-attached.png';
+      unitTwoImage.src = 'unit-02.png';
+      spawnPortalImage.src = 'FO-pB7IVUAEteSW.webp';
+      unitThreeTierOneImage.src = 'HAYMAK6NFZX4nTgXPKLWfGIZpFyeamuV_YQkKAzkPIX12-p1FWjgvhtn2ugPqqyWb-7E7H56mOM76dJqkpeFtQ.webp';
+      unitThreeTierTwoImage.src = 'n2yKgDq5piGepjjiis5xDlWHQg5P0OvGWkeWmgQrzOKYR4v9ewNqaeZudQIcbCrro-4jzq9WdL0w4NxyQDaO_w.webp';
+      unitThreeTierThreeImage.src = 'lqn3Ia2r2iJuwABlfStR76mqeVHKHfuyJgYmbod5qkVAkRPx2jOxms4zDUbG9LFanr6mAhVslEQ6Iyhg3nJeAg.webp';
+      ironForgeImage.src = 'iron-forge.png';
+      ironForgeSummonImage.src = 'iron-forge-summon.png';
+      ironGolemImage.src = 'iron-golem.png';
+      ironGolemAttackImages[0].src = 'iron-golem-attack-1.png';
+      ironGolemAttackImages[1].src = 'iron-golem-attack-2.png';
+      ironGolemAttackImages[2].src = 'iron-golem-attack-3.png';
+      finalBossSwordImage.src = 'noFilter.png';
+      dispenserImage.src = 'Dispenser_(S)_JE4.png';
+      upgradedBaseImage.src = 'turret-v2-base-attached.png';
+      upgradedHeadImage.src = 'turret-v2-head-attached.png';
+      v3BaseImage.src = 'turret-v3-base-attached.png';
+      v3HeadImage.src = 'turret-v3-head-attached.png';
+      const goldEl = document.querySelector('#gold');
+      const livesEl = document.querySelector('#lives');
+      const hpGauge = document.querySelector('#hpGauge');
+      const hpGaugeFill = document.querySelector('#hpGaugeFill');
+      const waveEl = document.querySelector('#wave');
+      const waveButton = document.querySelector('#waveButton');
+      const restartButton = document.querySelector('#restartButton');
+      const creditsOverlay = document.querySelector('#creditsOverlay');
+      const creditsRoll = document.querySelector('#creditsRoll');
+      const guideButton = document.querySelector('#guideButton');
+      const guideDialog = document.querySelector('#guideDialog');
+      const adminButton = document.querySelector('#adminButton');
+      const adminDialog = document.querySelector('#adminDialog');
+      const adminForm = document.querySelector('#adminForm');
+      const adminPassword = document.querySelector('#adminPassword');
+      const adminError = document.querySelector('#adminError');
+      const adminCancel = document.querySelector('#adminCancel');
+      const adminTools = document.querySelector('#adminTools');
+      const skipWaveButton = document.querySelector('#skipWaveButton');
+      const infiniteGoldButton = document.querySelector('#infiniteGoldButton');
+      const unitSlots = [...document.querySelectorAll('.unit-slot[data-unit]')];
+      const toastEl = document.querySelector('#toast');
+      const board = document.querySelector('.board');
+      const placementPanel = document.querySelector('#placementPanel');
+      const placementName = document.querySelector('#placementName');
+      const placementPrice = document.querySelector('#placementPrice');
+      const placementDamage = document.querySelector('#placementDamage');
+      const placementRange = document.querySelector('#placementRange');
+      const placementRate = document.querySelector('#placementRate');
+      const placementRateLabel = document.querySelector('#placementRateLabel');
+      const placementRangeLabel = document.querySelector('#placementRangeLabel');
+      const placementHeatRow = document.querySelector('#placementHeatRow');
+      const placementHeat = document.querySelector('#placementHeat');
+      const placementStatus = document.querySelector('#placementStatus');
+      const placementDialog = document.querySelector('#placementDialog');
+      const placementConfirmText = document.querySelector('#placementConfirmText');
+      const placementNoButton = document.querySelector('#placementNo');
+      const placementYesButton = document.querySelector('#placementYes');
+      const towerPanel = document.querySelector('#towerPanel');
+      const towerLevelEl = document.querySelector('#towerLevel');
+      const towerNameEl = document.querySelector('#towerName');
+      const towerRateEl = document.querySelector('#towerRate');
+      const towerRangeEl = document.querySelector('#towerRange');
+      const towerDamageEl = document.querySelector('#towerDamage');
+      const overheatBlock = document.querySelector('#overheatBlock');
+      const overheatFill = document.querySelector('#overheatFill');
+      const overheatStatus = document.querySelector('#overheatStatus');
+      const overheatGauge = overheatBlock.querySelector('[role="progressbar"]');
+      const towerUpgradeButton = document.querySelector('#towerUpgrade');
+      const towerRemoveButton = document.querySelector('#towerRemove');
+      const towerUpgradeHint = towerPanel.querySelector('.tower-level[style]');
+      const towerRateLabel = document.querySelector('#towerRateLabel');
+      const towerRangeLabel = document.querySelector('#towerRangeLabel');
+      const castlePanel = document.querySelector('#castlePanel');
+      const castleLevelEl = document.querySelector('#castleLevel');
+      const castleHpText = document.querySelector('#castleHpText');
+      const castleUpgradeButton = document.querySelector('#castleUpgrade');
+      const W = canvas.width, H = canvas.height, cell = 40;
+      const GOLEM_LIMIT=2, ENEMY_GOLEM_DAMAGE=10;
+      const route = [ [-20,120], [200,120], [200,280], [440,280], [440,120], [680,120], [680,400], [980,400] ];
+      const routeDistances=[0];
+      for(let i=1;i<route.length;i++) routeDistances.push(routeDistances[i-1]+Math.hypot(route[i][0]-route[i-1][0],route[i][1]-route[i-1][1]));
+      let gold = 180, lives = 100, maxLives = 100, castleLevel = 0, wave = 0, waveKillGold = 0, towers = [], enemies = [], golems = [], shots = [], enemyShots = [], pendingSummons = [], selectedUnitType = 1;
+      let unit5Unlocked = false, unit5Placed = false;
+      try { unit5Unlocked=localStorage.getItem('ironBastionUnit5Unlocked')==='true'; } catch {}
+      let running = false, spawnLeft = 0, spawnQueue = [], spawnClock = 0, lastTime = 0, messageTimer = 0, ended = false, hoveredTower = null, hoveredCastle = false, hoverHideTimer = null, placingUnit = false;
+      let nextEnemyId = 1;
+      let placementPreview = null, placementTarget = null;
+      let adminMode = false, infiniteGold = false, won = false;
+
+      const distance = (a,b) => Math.hypot(a.x-b.x,a.y-b.y);
+      function updateUnit5Slot() {
+        const slot=unitSlots.find(item=>Number(item.dataset.unit)===5);
+        if(!slot) return;
+        const image=slot.querySelector('img');
+        slot.classList.toggle('locked',!unit5Unlocked);
+        slot.classList.toggle('used',unit5Placed);
+        slot.dataset.price=unit5Unlocked ? (unit5Placed ? '설치 완료' : '무료 1회') : '100웨이브 · 10,000G';
+        image.src=unit5Unlocked ? 'Dispenser_(S)_JE4.png' : 'pngtree-vector-lock-icon-png-image_318067.jpg';
+        image.alt=unit5Unlocked ? '누군가의 녹즙기' : '잠김';
+        slot.setAttribute('aria-label',unit5Unlocked ? (unit5Placed ? '누군가의 녹즙기 설치 완료' : '누군가의 녹즙기 무료 1회 설치') : '누군가의 녹즙기 잠김: 100웨이브 도달 후 10,000골드로 해금');
+      }
+      updateUnit5Slot();
+      function selectUnit(type) {
+        if (type!==1 && type!==2 && type!==3 && type!==4 && type!==5) return;
+        if(type===5) {
+          if(unit5Placed) return say('누군가의 녹즙기는 한 번만 설치할 수 있어요.');
+          if(ended) return say('게임이 끝난 뒤에는 해금할 수 없어요.');
+          if(!unit5Unlocked) {
+            if(wave<100) return say('100웨이브에 도달하면 10,000G로 해금할 수 있어요.');
+            if(!canAfford(10000)) return say('해금하려면 10,000G가 필요해요.');
+            spendGold(10000);unit5Unlocked=true;
+            try { localStorage.setItem('ironBastionUnit5Unlocked','true'); } catch {}
+            updateUnit5Slot();updateStats();say('누군가의 녹즙기를 해금했어요! 무료로 한 번 설치할 수 있어요.');
+          }
+        }
+        selectedUnitType=type;
+        placingUnit=true;
+        placementPreview=null;
+        placementTarget=null;
+        placementPanel.hidden=true;
+        board.classList.add('placing-unit');
+        for (const slot of unitSlots) slot.classList.toggle('selected', Number(slot.dataset.unit)===type);
+        hideHoverPanels();
+      }
+      function playFireSound() {
+        const sound = fireSounds[fireSoundIndex++ % fireSounds.length];
+        sound.currentTime = 0;
+        sound.play().catch(() => {});
+      }
+      function turretConfig(tower) {
+        if (tower.tier>=3) return {upgraded:true,tier:3,base:v3BaseImage,head:v3HeadImage,width:84,height:58,baseX:52,baseY:57,sourceWidth:594,sourceHeight:412,pivotSourceX:360,pivotSourceY:245,muzzleSourceX:5,muzzleSourceY:140,defaultAngle:-2.85};
+        const upgraded=tower.tier>=2;
+        return upgraded
+          ? {upgraded:true,tier:2,base:upgradedBaseImage,head:upgradedHeadImage,width:84,height:65,baseX:53,baseY:61,sourceWidth:657,sourceHeight:507,pivotSourceX:390,pivotSourceY:240,muzzleSourceX:8,muzzleSourceY:180,defaultAngle:-2.95}
+          : {upgraded:false,tier:1,base:turretBaseImage,head:turretHeadImage,width:84,height:62,baseX:55,baseY:52,sourceWidth:602,sourceHeight:445,pivotSourceX:418,pivotSourceY:180,muzzleSourceX:10,muzzleSourceY:200,defaultAngle:-3.05};
+      }
+      function turretMuzzle(tower) {
+        const c=turretConfig(tower);
+        const pivotX=c.pivotSourceX/c.sourceWidth*c.width-c.baseX;
+        const pivotY=c.pivotSourceY/c.sourceHeight*c.height-c.baseY;
+        const muzzleX=c.muzzleSourceX/c.sourceWidth*c.width-c.baseX;
+        const muzzleY=c.muzzleSourceY/c.sourceHeight*c.height-c.baseY;
+        const angle=(tower.aimAngle ?? c.defaultAngle)-c.defaultAngle;
+        const dx=muzzleX-pivotX,dy=muzzleY-pivotY,cos=Math.cos(angle),sin=Math.sin(angle);
+        return {x:tower.x+pivotX+dx*cos-dy*sin,y:tower.y+pivotY+dx*sin+dy*cos};
+      }
+      const unitThreeVisuals = {
+        1:{image:unitThreeTierOneImage,base:[0,245,330,215],head:[0,70,512,240],pivot:[210,275],muzzle:[500,180],scale:.14},
+        2:{image:unitThreeTierTwoImage,base:[0,98,200,86],head:[0,45,200,72],pivot:[100,105],muzzle:[5,76],scale:.31},
+        3:{image:unitThreeTierThreeImage,base:[45,105,110,70],head:[0,25,200,100],pivot:[100,115],muzzle:[5,85],scale:.31}
+      };
+      for (const visual of Object.values(unitThreeVisuals)) {
+        const [px,py]=visual.pivot, [mx,my]=visual.muzzle;
+        visual.defaultAngle=Math.atan2(my-py,mx-px);
+      }
+      function unitThreeMuzzle(tower) {
+        const visual=unitThreeVisuals[tower.tier], [px,py]=visual.pivot, [mx,my]=visual.muzzle;
+        const scale=visual.scale, angle=(tower.aimAngle ?? visual.defaultAngle)-visual.defaultAngle;
+        const dx=(mx-px)*scale, dy=(my-py)*scale, cos=Math.cos(angle), sin=Math.sin(angle);
+        const pivotX=tower.x, pivotY=tower.y-6;
+        return {x:pivotX+dx*cos-dy*sin,y:pivotY+dx*sin+dy*cos};
+      }
+      function drawUnitThree(tower) {
+        const visual=unitThreeVisuals[tower.tier], [px,py]=visual.pivot, scale=visual.scale;
+        const pivotX=tower.x, pivotY=tower.y-6, [bx,by,bw,bh]=visual.base;
+        if (visual.image.complete && visual.image.naturalWidth) {
+          ctx.drawImage(visual.image,bx,by,bw,bh,pivotX+(bx-px)*scale,pivotY+(by-py)*scale,bw*scale,bh*scale);
+          const [hx,hy,hw,hh]=visual.head;
+          ctx.save();
+          ctx.translate(pivotX,pivotY);
+          ctx.rotate((tower.aimAngle ?? visual.defaultAngle)-visual.defaultAngle);
+          ctx.drawImage(visual.image,hx,hy,hw,hh,(hx-px)*scale,(hy-py)*scale,hw*scale,hh*scale);
+          ctx.restore();
+        } else {
+          ctx.beginPath();ctx.ellipse(tower.x,tower.y+9,24,8,0,0,Math.PI*2);ctx.fillStyle='#435149';ctx.fill();
+          ctx.beginPath();ctx.arc(pivotX,pivotY,16,0,Math.PI*2);ctx.fillStyle='#657064';ctx.fill();
+        }
+      }
+
+      function drawIronForge(tower) {
+        ctx.beginPath();ctx.ellipse(tower.x,tower.y+14,27,8,0,0,Math.PI*2);ctx.fillStyle='#111a18aa';ctx.fill();
+        if (tower.spawning && ironForgeSummonImage.complete && ironForgeSummonImage.naturalWidth) {
+          const frame=Math.min(8,Math.floor((1.08-tower.spawnEffectTime)/1.08*9));
+          const sx=(frame%3)*390, sy=Math.floor(frame/3)*350;
+          ctx.drawImage(ironForgeSummonImage,sx,sy,390,350,tower.x-36,tower.y-38,72,65);
+        } else if (ironForgeImage.complete && ironForgeImage.naturalWidth) {
+          ctx.drawImage(ironForgeImage,tower.x-34,tower.y-36,68,61);
+        } else {
+          ctx.fillStyle='#4e535a';ctx.fillRect(tower.x-25,tower.y-23,50,43);ctx.fillStyle='#ffb84c';ctx.fillRect(tower.x+11,tower.y-15,8,14);
+        }
+        const progress=1-Math.max(0,tower.spawnTimer)/tower.spawnInterval;
+        ctx.fillStyle='#101820';ctx.fillRect(tower.x-20,tower.y+23,40,4);
+        ctx.fillStyle='#f4a848';ctx.fillRect(tower.x-20,tower.y+23,40*Math.max(0,Math.min(1,progress)),4);
+      }
+      function drawGolem(golem) {
+        const bob=Math.sin(golem.animationTime*6)*1.2;
+        ctx.save();ctx.translate(golem.x,golem.y-7+bob);ctx.scale(golem.facing||1,1);
+        const attackImage=golem.attacking && ironGolemAttackImages[golem.attackMode];
+        if (attackImage && attackImage.complete && attackImage.naturalWidth) {
+          const frameSize=ironGolemAttackFrames[golem.attackMode],frame=Math.min(2,Math.floor(golem.attackAnimationTime/.15));
+          const drawHeight=150,drawWidth=drawHeight*frameSize.width/frameSize.height;
+          ctx.drawImage(attackImage,frame*frameSize.width,0,frameSize.width,frameSize.height,-drawWidth/2,-140,drawWidth,drawHeight);
+        } else if (ironGolemImage.complete && ironGolemImage.naturalWidth) ctx.drawImage(ironGolemImage,-72,-133,144,144);
+        else { ctx.fillStyle='#687078';ctx.fillRect(-52,-80,104,112);ctx.fillStyle='#ffc65e';ctx.fillRect(-32,-52,20,12);ctx.fillRect(12,-52,20,12); }
+        ctx.restore();
+        const hpRatio=Math.max(0,golem.hp/golem.maxHp);
+        ctx.fillStyle='#18201e';ctx.fillRect(golem.x-38,golem.y-154,76,7);
+        ctx.fillStyle=hpRatio>.6?'#69d68a':hpRatio>.3?'#f1bd52':'#e56d58';ctx.fillRect(golem.x-37,golem.y-153,74*hpRatio,5);
+        if (golem.spawnTime>0) { ctx.beginPath();ctx.arc(golem.x,golem.y-5,96*(1-golem.spawnTime/.45),0,Math.PI*2);ctx.strokeStyle='#ffc65e';ctx.lineWidth=8;ctx.globalAlpha=golem.spawnTime/.45;ctx.stroke();ctx.globalAlpha=1; }
+      }
+
+      function drawPlacementGhost() {
+        if (!placingUnit || !placementPreview) return;
+        const placement=placementPreview,x=placement.x,y=placement.y;
+        const valid=placement.valid,tint=valid?'#74f4d0':'#ff7777';
+        const range=placement.unitType===4||placement.unitType===5 ? 0 : placement.unitType===3 ? unitThreeStats[1].range : placement.unitType===2 ? supportStats[1].range : towerStats[1].range;
+        ctx.save();
+        if(placement.unitType!==4&&placement.unitType!==5) {
+          ctx.beginPath();ctx.arc(x,y,range,0,Math.PI*2);ctx.fillStyle=valid?'#72f4d018':'#ff565018';ctx.fill();ctx.strokeStyle=valid?'#72f4d088':'#ff777788';ctx.lineWidth=2;ctx.stroke();
+        }
+        ctx.strokeStyle=tint;ctx.lineWidth=2;ctx.setLineDash([5,4]);ctx.strokeRect(placement.tileX*cell+2,placement.tileY*cell+2,cell-4,cell-4);ctx.setLineDash([]);
+        ctx.globalAlpha=.62;ctx.globalCompositeOperation='screen';
+        if(placement.unitType===1) {
+          const ghost={x,y,tier:1,aimAngle:turretConfig({tier:1}).defaultAngle},config=turretConfig(ghost);
+          const pivotX=x-config.baseX+config.pivotSourceX/config.sourceWidth*config.width,pivotY=y-config.baseY+config.pivotSourceY/config.sourceHeight*config.height;
+          if(config.base.complete&&config.base.naturalWidth)ctx.drawImage(config.base,x-config.baseX,y-config.baseY,config.width,config.height);
+          if(config.head.complete&&config.head.naturalWidth){ctx.save();ctx.translate(pivotX,pivotY);ctx.drawImage(config.head,-config.pivotSourceX/config.sourceWidth*config.width,-config.pivotSourceY/config.sourceHeight*config.height,config.width,config.height);ctx.restore();}
+        } else if(placement.unitType===2) {
+          if(unitTwoImage.complete&&unitTwoImage.naturalWidth)ctx.drawImage(unitTwoImage,x-34,y-22,68,44);
+          else {ctx.beginPath();ctx.arc(x,y,23,0,Math.PI*2);ctx.fillStyle='#b8c7c5';ctx.fill();}
+        } else if(placement.unitType===3) {
+          drawUnitThree({x,y,tier:1,aimAngle:unitThreeVisuals[1].defaultAngle});
+        } else if(placement.unitType===5&&dispenserImage.complete&&dispenserImage.naturalWidth) {
+          ctx.drawImage(dispenserImage,x-34,y-38,68,76);
+        } else if(ironForgeImage.complete&&ironForgeImage.naturalWidth) {
+          ctx.drawImage(ironForgeImage,x-32,y-35,64,58);
+        }
+        ctx.restore();
+      }
+
+      function say(message) { toastEl.textContent = message; toastEl.classList.add('show'); messageTimer = 1.8; }
+      function canAfford(cost) { return infiniteGold || gold>=cost; }
+      function spendGold(amount) { if (!infiniteGold) gold-=amount; }
+      function earnGold(amount) { if (!infiniteGold) gold+=amount; }
+      function earnKillGold(amount) {
+        const reward=Math.min(amount,Math.max(0,60-waveKillGold));
+        waveKillGold+=reward;
+        earnGold(reward);
+      }
+      function updateStats() {
+        goldEl.textContent = infiniteGold ? '∞' : gold; livesEl.textContent = `${lives} / ${maxLives}`; waveEl.textContent = wave;
+        hpGaugeFill.style.width = `${maxLives ? Math.max(0,Math.min(1,lives/maxLives))*100 : 0}%`;
+        hpGauge.setAttribute('aria-valuemax',maxLives);
+        hpGauge.setAttribute('aria-valuenow',lives);
+        waveButton.disabled = running || ended;
+        waveButton.textContent = ended ? (won ? '최종 보스 처치!' : '성이 무너졌어요') : running ? '적이 오고 있어요…' : '웨이브 시작';
+        skipWaveButton.disabled = ended;
+        updateTowerPanel();
+        updateCastlePanel();
+      }
+      function towerUpgradeCost(tower) {
+        if (tower.unitType===4) return 200;
+        if (tower.unitType===3) return tower.tier===1 ? 150 : 220;
+        return tower.unitType===2 ? 170 : tower.tier===1 ? 70 : 120;
+      }
+      function positionPanel(panel, event) {
+        const boardRect=board.getBoundingClientRect();
+        const x=event.clientX-boardRect.left, y=event.clientY-boardRect.top;
+        const left=x+panel.offsetWidth+20<=boardRect.width ? x+20 : x-panel.offsetWidth-20;
+        const top=y+panel.offsetHeight+20<=boardRect.height ? y+20 : y-panel.offsetHeight-20;
+        panel.style.left=`${Math.max(8,Math.min(boardRect.width-panel.offsetWidth-8,left))}px`;
+        panel.style.top=`${Math.max(8,Math.min(boardRect.height-panel.offsetHeight-8,top))}px`;
+      }
+      function clearHoverHideTimer() {
+        if (hoverHideTimer!==null) { clearTimeout(hoverHideTimer); hoverHideTimer=null; }
+      }
+      function hideHoverPanels() {
+        clearHoverHideTimer(); hoveredTower=null; hoveredCastle=false;
+        updateTowerPanel(); updateCastlePanel();
+      }
+      function scheduleHoverHide() {
+        clearHoverHideTimer();
+        hoverHideTimer=setTimeout(() => {
+          if (!towerPanel.matches(':hover') && !castlePanel.matches(':hover')) hideHoverPanels();
+        },150);
+      }
+      for (const panel of [towerPanel,castlePanel]) {
+        panel.addEventListener('pointerenter',clearHoverHideTimer);
+        panel.addEventListener('pointerleave',scheduleHoverHide);
+      }
+      function updateTowerPanel() {
+        if (!hoveredTower) { towerPanel.hidden=true;overheatBlock.hidden=true;return; }
+        towerPanel.hidden=false;
+        overheatBlock.hidden=hoveredTower.unitType!==3;
+        towerRemoveButton.textContent='X \u00b7 \uc81c\uac70 \u00b7 '+placementInfo(hoveredTower.unitType).cost+'G \ud658\ubd88';
+        if(hoveredTower.unitType===3) updateOverheatPanel(hoveredTower);
+        if (hoveredTower.unitType===5) {
+          towerLevelEl.textContent='일회용 특별 유닛';towerNameEl.textContent='누군가의 녹즙기';
+          towerRateLabel.textContent='특수 효과';towerRateEl.textContent='초록 레이저';
+          towerRangeLabel.textContent='효과 범위';towerRangeEl.textContent='최종 보스';towerDamageEl.textContent='1회 발사';
+          towerUpgradeButton.textContent='설치 완료';towerUpgradeButton.disabled=true;
+          towerUpgradeHint.textContent='끝까지 간자의 유닛 마지막 힘을 발휘한다';
+          return;
+        }
+        if (hoveredTower.unitType===4) {
+          const stats=ironForgeStats[hoveredTower.tier], maxLevel=hoveredTower.tier>=3, cost=towerUpgradeCost(hoveredTower);
+          towerLevelEl.textContent='Lv.'+hoveredTower.tier+'/3';towerNameEl.textContent='Iron Forge';
+          towerRateLabel.textContent='골렘 생성';towerRateEl.textContent=stats.interval+'초';towerDamageEl.textContent=stats.damage;
+          towerRangeLabel.textContent='이동 속도';towerRangeEl.textContent='1칸 / 2초';
+          towerUpgradeButton.textContent=maxLevel ? '최종 단계' : 'T · Lv.'+(hoveredTower.tier+1)+' 강화 · '+cost+'G';
+          towerUpgradeButton.disabled=maxLevel || !canAfford(cost);towerUpgradeHint.textContent='전장에 골렘 최대 2마리 · 체력 '+stats.hp+' · 공격력 '+stats.damage+' · 생성 간격 단축';
+          return;
+        }
+        if (hoveredTower.unitType===2) {
+          const stats=supportStatsFor(hoveredTower), maxLevel=hoveredTower.tier>=5, cost=towerUpgradeCost(hoveredTower);
+          towerLevelEl.textContent='Lv.'+hoveredTower.tier+'/5';towerNameEl.textContent='Iron Hauler';
+          towerRateLabel.textContent='역할';towerRateEl.textContent='지원';towerRangeLabel.textContent='범위';towerRangeEl.textContent=stats.range/cell+'칸';
+          towerDamageEl.textContent='+'+stats.damage;
+          towerUpgradeButton.textContent=maxLevel ? '최대 레벨' : 'T · Lv.'+(hoveredTower.tier+1)+' 강화 · '+cost+'G';
+          towerUpgradeButton.disabled=maxLevel || !canAfford(cost);towerUpgradeHint.textContent='범위 안 아군 포탑 공격력 +'+stats.damage;
+          return;
+        }
+        const stats=towerStatsFor(hoveredTower);
+        towerLevelEl.textContent='V'+hoveredTower.tier;towerNameEl.textContent=stats.name;
+        towerRateLabel.textContent='연사 간격';towerRateEl.textContent=stats.interval.toFixed(1)+'초';
+        towerRangeLabel.textContent='반경';towerRangeEl.textContent=stats.range/cell+'칸';
+        const supportBonus=supportBonusFor(hoveredTower);
+        towerDamageEl.textContent=supportBonus ? hoveredTower.damage+' (+'+supportBonus+')' : hoveredTower.damage;
+        const maxLevel=hoveredTower.tier>=3,cost=towerUpgradeCost(hoveredTower);
+        towerUpgradeButton.textContent=maxLevel ? '최종 단계' : 'T · V'+(hoveredTower.tier+1)+' 강화 · '+cost+'G';
+        towerUpgradeButton.disabled=maxLevel || !canAfford(cost);towerUpgradeHint.textContent='포탑에 마우스를 올리고 T를 눌러 강화';
+      }
+
+      const towerStats = {
+        1:{name:'Iron Stinger',interval:1.0,damage:4,range:3*cell},
+        2:{name:'Iron Stinger V2',interval:.8,damage:6,range:5*cell},
+        3:{name:'Iron Stinger V3',interval:.5,damage:8,range:7*cell}
+      };
+      const supportStats = {
+        1:{range:2*cell,damage:2},
+        2:{range:3*cell,damage:3},
+        3:{range:4*cell,damage:4},
+        4:{range:5*cell,damage:5},
+        5:{range:6*cell,damage:6}
+      };
+      const unitThreeStats = {
+        1:{name:'아이언 트라이 포드',interval:.5,damage:3,range:5*cell,heatCapacity:20,heatPerShot:1},
+        2:{name:'아이언 트라이 포드 II',interval:.4,damage:4,range:7*cell,heatCapacity:40,heatPerShot:2},
+        3:{name:'아이언 트라이 포드 III',interval:.2,damage:8,range:10*cell,heatCapacity:100,heatPerShot:5}
+      };
+      const ironForgeStats = {
+        1:{name:'Iron Forge',interval:20,damage:20,hp:100,speed:cell/2},
+        2:{name:'Iron Forge',interval:15,damage:24,hp:130,speed:cell/2},
+        3:{name:'Iron Forge',interval:10,damage:30,hp:170,speed:cell/2}
+      };
+      function supportStatsFor(tower) { return supportStats[tower.tier]; }
+      function towerStatsFor(tower) { return tower.unitType===3 ? unitThreeStats[tower.tier] : towerStats[tower.tier]; }
+      function supportBonusFor(target) {
+        return Math.min(8,towers.reduce((bonus,s)=>bonus+(s.unitType===2&&distance(target,s)<=s.range?supportStatsFor(s).damage:0),0));
+      }
+      function updateOverheatPanel(tower) {
+        const stats=unitThreeStats[tower.tier],heat=Math.min(stats.heatCapacity,tower.heat);
+        overheatFill.style.width=heat/stats.heatCapacity*100+'%';
+        overheatGauge.setAttribute('aria-valuemax',stats.heatCapacity);overheatGauge.setAttribute('aria-valuenow',Math.round(heat));
+        overheatStatus.textContent=tower.overheatTime>0 ? '과열 · '+tower.overheatTime.toFixed(1)+'초' : Math.floor(heat)+' / '+stats.heatCapacity;
+      }
+
+      function placementInfo(type) {
+        if (type===2) {
+          const stats=supportStats[1];
+          return {name:'Iron Hauler',cost:60,damage:'아군 +'+stats.damage,range:stats.range/cell+'칸',rate:'지원',heat:''};
+        }
+        if (type===3) {
+          const stats=unitThreeStats[1];
+          return {name:stats.name,cost:120,damage:stats.damage,range:stats.range/cell+'칸',rate:stats.interval.toFixed(1)+'초',heat:stats.heatCapacity+' (발당 +'+stats.heatPerShot+')'};
+        }
+        if (type===4) {
+          const stats=ironForgeStats[1];
+          return {name:'Iron Forge',cost:200,damage:stats.damage,range:'1칸 / 2초',rate:stats.interval+'초',heat:''};
+        }
+        if (type===5) return {name:'누군가의 녹즙기',cost:0,damage:'최종 보스 즉시 처치',range:'전장 전체',rate:'1회 발사',heat:''};
+        const stats=towerStats[1];
+        return {name:stats.name,cost:60,damage:stats.damage,range:stats.range/cell+'칸',rate:stats.interval.toFixed(1)+'초',heat:''};
+      }
+      function updatePlacementPanel(event) {
+        if (!placingUnit || !placementPreview) { placementPanel.hidden=true;return; }
+        const info=placementInfo(selectedUnitType);
+        placementPanel.hidden=false;placementName.textContent=info.name;placementPrice.textContent=info.cost+'G';
+        placementDamage.textContent=info.damage;placementRange.textContent=info.range;placementRate.textContent=info.rate;
+        placementRangeLabel.textContent=selectedUnitType===4 ? '이동 속도' : selectedUnitType===5 ? '효과' : selectedUnitType===2 ? '범위' : '사거리';
+        placementRateLabel.textContent=selectedUnitType===4 ? '골렘 생성' : selectedUnitType===5 ? '횟수' : selectedUnitType===2 ? '역할' : '연사';
+        placementHeatRow.hidden=selectedUnitType!==3;placementHeat.textContent=info.heat;
+        placementStatus.textContent=placementPreview.valid ? '설치 위치를 클릭하세요.' : placementPreview.reason;
+        placementStatus.classList.toggle('invalid',!placementPreview.valid);
+        if(event) positionPanel(placementPanel,event);
+      }
+
+      function removeTower() {
+        const tower=hoveredTower;
+        if (!tower) return;
+        const index=towers.indexOf(tower);
+        if (index<0) return;
+        towers.splice(index,1);
+        const refund=placementInfo(tower.unitType).cost;
+        earnGold(refund);
+        if (tower.unitType===5) { unit5Placed=false;updateUnit5Slot(); }
+        hoveredTower=null;
+        updateStats();
+        say(refund ? `\uc720\ub2db\uc744 \uc81c\uac70\ud558\uace0 \uc124\uce58 \ube44\uc6a9 ${refund}G\ub97c \ud658\ubd88\ubc1b\uc558\uc5b4\uc694.` : '\uc720\ub2db\uc744 \uc81c\uac70\ud588\uc5b4\uc694.');
+      }
+
+      function upgradeTower() {
+        if (!hoveredTower) return;
+        if (hoveredTower.unitType===2) {
+          if (hoveredTower.tier>=5) return say('지원 유닛이 최대 레벨이에요.');
+          const cost=towerUpgradeCost(hoveredTower);
+          if (!canAfford(cost)) return say('강화에 필요한 골드가 부족해요.');
+          spendGold(cost);hoveredTower.tier++;
+          const stats=supportStatsFor(hoveredTower);hoveredTower.range=stats.range;hoveredTower.damage=stats.damage;
+          updateStats();say('Iron Hauler Lv.'+hoveredTower.tier+' 강화 완료!');return;
+        }
+        if (hoveredTower.unitType===4) {
+          if (hoveredTower.tier>=3) return say('Iron Forge가 최종 단계예요.');
+          const cost=towerUpgradeCost(hoveredTower);
+          if (!canAfford(cost)) return say('강화에 필요한 골드가 부족해요.');
+          spendGold(cost);hoveredTower.tier++;
+          const stats=ironForgeStats[hoveredTower.tier];
+          hoveredTower.spawnInterval=stats.interval;hoveredTower.spawnTimer=hoveredTower.spawnInterval;
+          for(const golem of golems) if(golem.factory===hoveredTower) {
+            const hpIncrease=Math.max(0,stats.hp-golem.maxHp);
+            golem.maxHp=stats.hp;golem.hp=Math.min(stats.hp,golem.hp+hpIncrease);golem.damage=stats.damage;
+          }
+          updateStats();say('Iron Forge Lv.'+hoveredTower.tier+' 강화 완료! 골렘 생성 간격 '+hoveredTower.spawnInterval+'초');return;
+        }
+        if (hoveredTower.tier>=3) return say(hoveredTower.unitType===3 ? '아이언 트라이 포드가 최종 단계예요.' : 'Iron Stinger V3가 최종 단계예요.');
+        const nextTier=hoveredTower.tier+1,cost=towerUpgradeCost(hoveredTower);
+        if (!canAfford(cost)) return say('강화에 필요한 골드가 부족해요.');
+        spendGold(cost);
+        const oldHeatCapacity=hoveredTower.unitType===3 ? unitThreeStats[hoveredTower.tier].heatCapacity : 0;
+        const heatRatio=oldHeatCapacity ? hoveredTower.heat/oldHeatCapacity : 0;
+        hoveredTower.tier=nextTier;
+        const stats=towerStatsFor(hoveredTower);
+        hoveredTower.fireInterval=stats.interval;hoveredTower.damage=stats.damage;hoveredTower.range=stats.range;
+        if(hoveredTower.unitType===3) hoveredTower.heat=heatRatio*stats.heatCapacity;
+        updateStats();say(stats.name+' 강화 완료!');
+      }
+
+      function castleUpgradeCost() { return 75 + castleLevel * 50; }
+      function updateCastlePanel() {
+        if (!hoveredCastle) { castlePanel.hidden = true; return; }
+        castlePanel.hidden = false;
+        castleLevelEl.textContent = `강화 ${castleLevel}/5`;
+        castleHpText.textContent = `${lives} / ${maxLives}`;
+        castleUpgradeButton.disabled = castleLevel >= 5 || !canAfford(castleUpgradeCost());
+        castleUpgradeButton.textContent = castleLevel >= 5 ? '최대 강화' : `최대 HP +25 · 회복 +25 · ${castleUpgradeCost()}G`;
+      }
+      function upgradeCastle() {
+        if (castleLevel >= 5) return;
+        const cost = castleUpgradeCost();
+        if (!canAfford(cost)) return;
+        spendGold(cost);
+        castleLevel++;
+        maxLives += 25;
+        lives = Math.min(maxLives, lives + 25);
+        updateStats();
+      }
+      function startCredits() {
+        creditsOverlay.hidden=false;
+        creditsOverlay.setAttribute('aria-hidden','false');
+        creditsRoll.classList.remove('rolling');
+        void creditsRoll.offsetWidth;
+        creditsRoll.classList.add('rolling');
+      }
+      creditsRoll.addEventListener('animationend', () => {
+        creditsRoll.classList.remove('rolling');
+        creditsOverlay.hidden=true;
+        creditsOverlay.setAttribute('aria-hidden','true');
+      });
+
+      function restartGame() {
+        messageTimer=0; clearHoverHideTimer();
+        creditsOverlay.hidden=true;creditsOverlay.setAttribute('aria-hidden','true');creditsRoll.classList.remove('rolling');
+        gold=180; lives=100; maxLives=100; castleLevel=0; wave=0; won=false;
+        unit5Placed=false;updateUnit5Slot();
+        towers=[]; enemies=[]; golems=[]; shots=[]; enemyShots=[]; pendingSummons=[]; running=false; spawnLeft=0; spawnQueue=[]; spawnClock=0; nextEnemyId=1; ended=false;
+        hoveredTower=null; hoveredCastle=false; toastEl.classList.remove('show'); selectUnit(1); placingUnit=false; board.classList.remove('placing-unit');
+        updateStats();
+      }
+      function onPath(x,y) {
+        for (let i=1;i<route.length;i++) {
+          const [ax,ay]=route[i-1], [bx,by]=route[i];
+          if (ax===bx && Math.abs(x-ax)<34 && y>=Math.min(ay,by)-24 && y<=Math.max(ay,by)+24) return true;
+          if (ay===by && Math.abs(y-ay)<34 && x>=Math.min(ax,bx)-24 && x<=Math.max(ax,bx)+24) return true;
+        }
+        return false;
+      }
+      function placementError(placement) {
+        if (placement.unitType===5 && !unit5Unlocked) return '누군가의 녹즙기를 먼저 해금해 주세요.';
+        if (placement.unitType===5 && (unit5Placed || pendingSummons.some(s=>s.unitType===5))) return '누군가의 녹즙기는 한 번만 설치할 수 있어요.';
+        if (ended) return '게임이 끝나 유닛을 설치할 수 없어요.';
+        if (towers.some(t=>t.tileX===placement.tileX && t.tileY===placement.tileY) || pendingSummons.some(s=>s.tileX===placement.tileX && s.tileY===placement.tileY)) return '이 타일에는 이미 유닛이 있어요.';
+        if (placement.unitType===2 && towers.filter(t=>t.unitType===2).length+pendingSummons.filter(s=>s.unitType===2).length>=3) return '지원 유닛은 최대 3개까지 설치할 수 있어요.';
+        if (onPath(placement.x,placement.y)) return '길 위에는 타워를 세울 수 없어요.';
+        if (!canAfford(placementInfo(placement.unitType).cost)) return '골드가 부족해요. 적을 처치해 골드를 모으세요.';
+        return '';
+      }
+      function placementAt(x,y,unitType) {
+        const tileX=Math.max(0,Math.min(Math.ceil(W/cell)-1,Math.floor(x/cell)));
+        const tileY=Math.max(0,Math.min(Math.ceil(H/cell)-1,Math.floor(y/cell)));
+        const placement={x:tileX*cell+Math.min(cell,W-tileX*cell)/2,y:tileY*cell+Math.min(cell,H-tileY*cell)/2,tileX,tileY,unitType};
+        placement.reason=placementError(placement);
+        placement.valid=!placement.reason;
+        return placement;
+      }
+      function updatePlacementPreview(event) {
+        if (!placingUnit || placementDialog.open) return;
+        const rect=canvas.getBoundingClientRect();
+        const x=(event.clientX-rect.left)*W/rect.width, y=(event.clientY-rect.top)*H/rect.height;
+        placementPreview=placementAt(x,y,selectedUnitType);
+        updatePlacementPanel(event);
+      }
+      function requestTowerPlacement(x,y,event) {
+        placingUnit=true;
+        board.classList.add('placing-unit');
+        const placement=placementAt(x,y,selectedUnitType);
+        placementPreview=placement;
+        updatePlacementPanel(event);
+        if (!placement.valid) return say(placement.reason);
+        placementTarget=placement;
+        const info=placementInfo(selectedUnitType);
+        placementConfirmText.textContent=selectedUnitType===5 ? '끝까지 간자의 유닛 마지막 힘을 발휘한다' : info.name+' · '+info.cost+'G · 공격력 '+info.damage+' · '+(selectedUnitType===4 ? '이동 속도 '+info.range+' · 골렘 생성 '+info.rate : '사거리 '+info.range+' · 연사 '+info.rate)+(info.heat ? ' · 과열 '+info.heat : '');
+        placementDialog.showModal();
+      }
+      function addTower(placement) {
+        const reason=placementError(placement);
+        if (reason) { say(reason); return false; }
+        spendGold(placementInfo(placement.unitType).cost);
+        if(placement.unitType===5) { unit5Placed=true;updateUnit5Slot(); }
+        pendingSummons.push({x:placement.x,y:placement.y,tileX:placement.tileX,tileY:placement.tileY,unitType:placement.unitType,remaining:.2});
+        updateStats();
+        placementPreview=null;
+        placementPanel.hidden=true;
+        return true;
+      }
+      canvas.addEventListener('click', event => {
+        const rect=canvas.getBoundingClientRect();
+        const x=(event.clientX-rect.left)*W/rect.width, y=(event.clientY-rect.top)*H/rect.height;
+        requestTowerPlacement(x,y,event);
+      });
+      canvas.addEventListener('pointermove',updatePlacementPreview);
+      canvas.addEventListener('pointerleave',() => { if (!placementDialog.open) { placementPreview=null; placementPanel.hidden=true; } });
+      canvas.addEventListener('pointermove', event => {
+        const rect=canvas.getBoundingClientRect();
+        const x=(event.clientX-rect.left)*W/rect.width, y=(event.clientY-rect.top)*H/rect.height;
+        let tower=null,nearestTowerDistance=60;
+        for(const candidate of towers) {
+          const d=distance(candidate,{x,y});
+          if(d<nearestTowerDistance) { tower=candidate;nearestTowerDistance=d; }
+        }
+        const overCastle=x>=874 && x<=966 && y>=300 && y<=458;
+        if (tower) {
+          clearHoverHideTimer(); hoveredTower=tower; hoveredCastle=false; updateTowerPanel(); updateCastlePanel(); positionPanel(towerPanel,event);
+        } else if (overCastle) {
+          clearHoverHideTimer(); hoveredTower=null; hoveredCastle=true; updateTowerPanel(); updateCastlePanel(); positionPanel(castlePanel,event);
+        } else if (hoveredTower || hoveredCastle) scheduleHoverHide();
+      });
+      board.addEventListener('pointerleave', hideHoverPanels);
+      placementNoButton.addEventListener('click',() => { placementTarget=null; placementDialog.close(); });
+      placementYesButton.addEventListener('click',() => {
+        const target=placementTarget;
+        placementTarget=null;
+        placementDialog.close();
+        if (target) addTower(target);
+      });
+      placementDialog.addEventListener('cancel',() => { placementTarget=null; });
+      towerUpgradeButton.addEventListener('click', upgradeTower);
+      towerRemoveButton.addEventListener('click', removeTower);
+      castleUpgradeButton.addEventListener('click', upgradeCastle);
+      guideButton.addEventListener('click', () => guideDialog.showModal());
+      document.querySelector('#guideClose').addEventListener('click', () => guideDialog.close());
+      restartButton.addEventListener('click', restartGame);
+      adminButton.addEventListener('click', () => {
+        if (adminMode) {
+          adminMode=false;
+          infiniteGold=false;
+          adminTools.hidden=true;
+          infiniteGoldButton.textContent='돈 무한: 꺼짐';
+          infiniteGoldButton.setAttribute('aria-pressed','false');
+          adminButton.textContent='관리자 모드';
+          adminButton.setAttribute('aria-pressed','false');
+          updateStats();
+          say('관리자 모드를 종료했어요.');
+          return;
+        }
+        adminPassword.value='';
+        adminError.textContent='';
+        adminDialog.showModal();
+        adminPassword.focus();
+      });
+      adminCancel.addEventListener('click', () => adminDialog.close());
+      adminForm.addEventListener('submit', event => {
+        event.preventDefault();
+        if (adminPassword.value!=='8282') {
+          adminPassword.value='';
+          adminError.textContent='비밀번호가 틀렸어요.';
+          adminPassword.focus();
+          return;
+        }
+        adminMode=true;
+        adminDialog.close();
+        adminTools.hidden=false;
+        adminButton.textContent='관리자 모드 켜짐';
+        adminButton.setAttribute('aria-pressed','true');
+        say('관리자 모드가 켜졌어요.');
+      });
+      skipWaveButton.addEventListener('click', () => {
+        if (!adminMode || ended) return;
+        enemies=[]; shots=[]; enemyShots=[];
+        wave=Math.max(1,wave+1);
+        startWave();
+        updateStats();
+        say(`웨이브를 건너뛰고 ${wave}웨이브를 시작했어요.`);
+      });
+      infiniteGoldButton.addEventListener('click', () => {
+        if (!adminMode) return;
+        infiniteGold=!infiniteGold;
+        infiniteGoldButton.textContent=infiniteGold ? '돈 무한: 켜짐' : '돈 무한: 꺼짐';
+        infiniteGoldButton.setAttribute('aria-pressed',String(infiniteGold));
+        updateStats();
+        say(infiniteGold ? '돈 무한을 켰어요.' : '돈 무한을 껐어요.');
+      });
+      for (const slot of unitSlots) {
+        slot.addEventListener('click', () => selectUnit(Number(slot.dataset.unit)));
+        slot.addEventListener('keydown', event => {
+          if (event.key==='Enter' || event.key===' ') { event.preventDefault(); selectUnit(Number(slot.dataset.unit)); }
+        });
+      }
+      window.addEventListener('keydown', event => {
+        if (event.repeat) return;
+        if (placementDialog.open) return;
+        if (event.key==='1' || event.key==='2' || event.key==='3' || event.key==='5') { selectUnit(Number(event.key)); return; }
+        if (event.key==='Escape' && placingUnit) { placingUnit=false; placementPreview=null; placementPanel.hidden=true; board.classList.remove('placing-unit'); hideHoverPanels(); return; }
+        if (event.key.toLowerCase()==='x' && hoveredTower && !document.querySelector('dialog[open]') && !(event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable=\"true\"]'))) { event.preventDefault(); removeTower(); return; }
+        if (event.key.toLowerCase()==='t' && hoveredTower) { event.preventDefault(); upgradeTower(); }
+      });
+      waveButton.addEventListener('click', () => {
+        if (running || ended) return;
+        wave++; startWave(); updateStats();
+      });
+      function startWave() {
+        waveKillGold=0;
+        if(wave===100) {
+          spawnQueue=['bossFinal',...Array(24).fill('normal'),...Array(5).fill('purple')];
+        } else {
+          spawnQueue=Array(2+2*wave).fill('normal');
+          for(let i=0;i<Math.floor(wave/5);i++) spawnQueue.push('purple');
+          if(wave%20===0) spawnQueue.push(`boss${((wave/20-1)%4)+1}`);
+        }
+        spawnLeft=spawnQueue.length;
+        running=true;
+        spawnClock=.35;
+      }
+      function spawnEnemy(type='normal') {
+        const bossStats={
+          boss1:{hp:180,speed:155,damage:3,reward:70,color:'#409cff',radius:19},
+          boss2:{hp:560,speed:25,damage:12,reward:90,color:'#f08a35',radius:21},
+          boss3:{hp:360,speed:48,damage:5,reward:100,color:'#fa70bc',radius:20,aura:cell*4},
+          boss4:{hp:300,speed:58,damage:7,reward:110,color:'#9c58e8',radius:20,range:250,fireInterval:1.5},
+          bossFinal:{hp:5200,speed:42,damage:18,reward:1000,color:'#ffc44d',radius:34,range:320,fireInterval:1.1}
+        };
+        const boss=bossStats[type];
+        const baseHp=type==='purple'?40:boss?.hp??20;
+        const hp=Math.round(baseHp*(1+Math.max(0,wave-1)*.06));
+        enemies.push({id:nextEnemyId++,type,x:route[0][0],y:route[0][1],segment:0,progress:0,hp,maxHp:hp,speed:boss?.speed??(38+wave*2),reward:boss?.reward??15,attackDamage:boss?.damage??1,golemAttackCooldown:0,color:type==='purple'?'#a55de0':boss?.color??'#e97868',radius:boss?.radius??13,range:boss?.range??0,fireInterval:boss?.fireInterval??0,fireCooldown:1,aura:boss?.aura??0,buffedBy:new Set(),swordCooldown:0,swordWindup:0,swordSwingTime:0,swordTarget:null,swordHit:false,swordDirection:1,laserStarted:false,laserCharge:0,laserActive:0,laserBeamTime:0,laserFired:false,laserSource:null});
+      }
+      function closestRoutePoint(x,y) {
+        let best={distance:Infinity,segment:0,x:route[0][0],y:route[0][1],routeDistance:0};
+        for(let i=0;i<route.length-1;i++) {
+          const [ax,ay]=route[i],[bx,by]=route[i+1],dx=bx-ax,dy=by-ay,lengthSquared=dx*dx+dy*dy;
+          const progress=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/lengthSquared));
+          const px=ax+dx*progress,py=ay+dy*progress,d=Math.hypot(x-px,y-py);
+          if(d<best.distance) best={distance:d,segment:i,x:px,y:py,routeDistance:routeDistances[i]+Math.sqrt(lengthSquared)*progress};
+        }
+        return best;
+      }
+      function routePointAt(routeDistance) {
+        const clamped=Math.max(0,Math.min(routeDistances[routeDistances.length-1],routeDistance));
+        let segment=0;
+        while(segment<route.length-2&&clamped>routeDistances[segment+1]) segment++;
+        const length=routeDistances[segment+1]-routeDistances[segment];
+        const progress=length ? (clamped-routeDistances[segment])/length : 0;
+        const [ax,ay]=route[segment],[bx,by]=route[segment+1];
+        return {x:ax+(bx-ax)*progress,y:ay+(by-ay)*progress};
+      }
+      function enemyRouteDistance(enemy) {
+        const segment=Math.max(0,Math.min(route.length-2,enemy.segment));
+        const [ax,ay]=route[segment],[bx,by]=route[segment+1],dx=bx-ax,dy=by-ay,length=Math.hypot(dx,dy);
+        const progress=length ? Math.max(0,Math.min(1,((enemy.x-ax)*dx+(enemy.y-ay)*dy)/(length*length))) : 0;
+        return routeDistances[segment]+length*progress;
+      }
+      function spawnGolem(factory) {
+        const stats=ironForgeStats[factory.tier],join=closestRoutePoint(factory.x,factory.y);
+        golems.push({x:join.x,y:join.y,hp:stats.hp,maxHp:stats.hp,damage:stats.damage,speed:stats.speed,factory,attackCooldown:0,attacking:false,attackMode:0,attackAnimationTime:0,attackTarget:null,attackDidDamage:false,spawnTime:.45,animationTime:0,facing:1,routeDistance:join.routeDistance});
+      }
+      function updateGolems(dt) {
+        for(const golem of golems) {
+          golem.animationTime+=dt;
+          golem.attackCooldown=Math.max(0,golem.attackCooldown-dt);
+          golem.spawnTime=Math.max(0,golem.spawnTime-dt);
+          if(golem.attacking) {
+            golem.attackAnimationTime+=dt;
+            if(!golem.attackDidDamage && golem.attackAnimationTime>=.3) {
+              const hit=golem.attackTarget;
+              if(hit && !hit.dead) {
+                hit.hp-=golem.damage;
+                if(hit.hp<=0) { hit.dead=true;earnKillGold(hit.reward); }
+              }
+              golem.attackDidDamage=true;
+            }
+            if(golem.attackAnimationTime>=.45) { golem.attacking=false;golem.attackTarget=null; }
+            continue;
+          }
+          let target=null,nearest=Infinity;
+          for(const enemy of enemies) {
+            if(enemy.dead || (enemy.type==='bossFinal'&&enemy.laserStarted&&!enemy.laserFired)) continue;
+            const d=distance(golem,enemy);
+            if(d<nearest) { nearest=d;target=enemy; }
+          }
+          if(!target) continue;
+          golem.facing=target.x<golem.x?-1:1;
+          if(nearest<=24) {
+            if(golem.attackCooldown<=0) {
+              golem.attacking=true;golem.attackMode=Math.floor(Math.random()*ironGolemAttackImages.length);golem.attackAnimationTime=0;
+              golem.attackTarget=target;golem.attackDidDamage=false;golem.attackCooldown=1;
+            }
+            continue;
+          }
+          const targetRouteDistance=enemyRouteDistance(target),difference=targetRouteDistance-golem.routeDistance;
+          const movement=Math.min(golem.speed*dt,Math.abs(difference));
+          if(movement>0) {
+            golem.routeDistance+=Math.sign(difference)*movement;
+            const point=routePointAt(golem.routeDistance);
+            golem.x=point.x;golem.y=point.y;
+          }
+        }
+      }
+
+      function update(dt) {
+        if (messageTimer>0) { messageTimer-=dt; if(messageTimer<=0) toastEl.classList.remove('show'); }
+        if (running && spawnLeft>0) {
+          spawnClock-=dt;
+          if (spawnClock<=0) { spawnEnemy(spawnQueue.shift()); spawnLeft--; spawnClock=1.2; }
+        }
+        for (const summon of pendingSummons) summon.remaining-=dt;
+        for (const summon of pendingSummons) {
+          if (summon.remaining<=0) {
+            if (summon.unitType===4) {
+              const stats=ironForgeStats[1];
+              towers.push({x:summon.x,y:summon.y,tileX:summon.tileX,tileY:summon.tileY,tier:1,unitType:4,range:0,damage:stats.damage,spawnInterval:stats.interval,spawnTimer:stats.interval,spawning:false,spawnEffectTime:0});
+            } else if (summon.unitType===5) {
+              towers.push({x:summon.x,y:summon.y,tileX:summon.tileX,tileY:summon.tileY,tier:1,unitType:5,range:0,damage:0,fireInterval:0,cooldown:0});
+            } else {
+              const stats=summon.unitType===3 ? unitThreeStats[1] : towerStats[1], support=summon.unitType===2 ? supportStats[1] : null;
+              towers.push({x:summon.x,y:summon.y,tileX:summon.tileX,tileY:summon.tileY,cooldown:0,tier:1,unitType:summon.unitType,range:support?support.range:stats.range,damage:support?support.damage:stats.damage,fireInterval:stats.interval,heat:0,overheatTime:0});
+            }
+          }
+        }
+        pendingSummons=pendingSummons.filter(summon=>summon.remaining>0);
+        for (const enemy of enemies) {
+          if(enemy.type==='bossFinal') {
+            if(!enemy.laserStarted && !enemy.laserFired) {
+              const source=towers.find(tower=>tower.unitType===5);
+              if(source) { enemy.laserSource=source;enemy.laserStarted=true;enemy.laserCharge=3.5; }
+            }
+            if(enemy.laserStarted && !enemy.laserFired && towers.includes(enemy.laserSource)) {
+              if(enemy.laserCharge>0) {
+                enemy.laserCharge=Math.max(0,enemy.laserCharge-dt);
+                if(enemy.laserCharge===0) { enemy.laserActive=1.1;continue; }
+              }
+              if(enemy.laserActive>0) {
+                enemy.laserBeamTime+=dt;
+                enemy.laserActive=Math.max(0,enemy.laserActive-dt);
+                if(enemy.laserActive===0) {
+                  enemy.hp=0;enemy.dead=true;enemy.laserFired=true;earnKillGold(enemy.reward);
+                  say('누군가의 녹즙기가 초록 레이저로 최종 보스를 처치했어요!');
+                }
+                continue;
+              }
+            }
+            enemy.swordCooldown=Math.max(0,enemy.swordCooldown-dt);
+            if(enemy.swordWindup>0) {
+              enemy.swordWindup=Math.max(0,enemy.swordWindup-dt);
+              if(enemy.swordWindup===0) enemy.swordSwingTime=.6;
+              continue;
+            }
+            if(enemy.swordSwingTime>0) {
+              enemy.swordSwingTime=Math.max(0,enemy.swordSwingTime-dt);
+              if(!enemy.swordHit && enemy.swordSwingTime<=.3) {
+                enemy.swordHit=true;
+                const target=enemy.swordTarget,index=towers.indexOf(target);
+                if(index>=0 && distance(enemy,target)<=150) {
+                  towers.splice(index,1);
+                  if(hoveredTower===target) { hoveredTower=null; updateTowerPanel(); }
+                  say('최종 보스가 검으로 유닛을 파괴했어요!');
+                }
+              }
+              if(enemy.swordSwingTime===0) enemy.swordTarget=null;
+              continue;
+            }
+            if(enemy.swordCooldown<=0) {
+              let target=null,nearest=125;
+              for(const tower of towers) {
+                if(tower.unitType===5) continue;
+                const d=distance(enemy,tower);
+                if(d<nearest) { nearest=d;target=tower; }
+              }
+              if(target) {
+                enemy.swordTarget=target;
+                enemy.swordDirection=target.x<enemy.x?-1:1;
+                enemy.swordWindup=.55;
+                enemy.swordCooldown=3.2;
+                enemy.swordHit=false;
+                continue;
+              }
+            }
+          }
+          enemy.golemAttackCooldown=Math.max(0,enemy.golemAttackCooldown-dt);
+          let nearbyGolem=null,nearestGolemDistance=enemy.radius+20;
+          for(const golem of golems) {
+            if(golem.dead) continue;
+            const d=distance(enemy,golem);
+            if(d<nearestGolemDistance) { nearbyGolem=golem;nearestGolemDistance=d; }
+          }
+          if(nearbyGolem) {
+            if(enemy.golemAttackCooldown<=0) {
+              nearbyGolem.hp-=Math.max(ENEMY_GOLEM_DAMAGE,enemy.attackDamage);
+              enemy.golemAttackCooldown=1;
+              if(nearbyGolem.hp<=0) nearbyGolem.dead=true;
+            }
+            continue;
+          }
+          let remaining=enemy.speed*dt;
+          while(remaining>0 && enemy.segment<route.length-1) {
+            const [tx,ty]=route[enemy.segment+1];
+            const dx=tx-enemy.x,dy=ty-enemy.y,dist=Math.hypot(dx,dy);
+            const step=Math.min(remaining,dist);
+            enemy.x+=dx/dist*step; enemy.y+=dy/dist*step; remaining-=step;
+            if(step>=dist) enemy.segment++;
+          }
+          if(enemy.segment>=route.length-1) { enemy.reached=true; lives-=enemy.attackDamage; }
+        }
+        golems=golems.filter(g=>!g.dead);
+        enemies=enemies.filter(e=>!e.reached);
+        for(const boss of enemies) {
+          if(boss.dead || !boss.aura) continue;
+          for(const enemy of enemies) {
+            if(enemy.dead || enemy===boss || distance(boss,enemy)>boss.aura || enemy.buffedBy.has(boss.id)) continue;
+            enemy.buffedBy.add(boss.id);
+            const auraBonus=Math.round(20*(1+Math.max(0,wave-1)*.06));
+            enemy.maxHp+=auraBonus;
+            enemy.hp+=auraBonus;
+            enemy.attackDamage+=2;
+          }
+        }
+        for(const enemy of enemies) {
+          if(enemy.dead || !enemy.range) continue;
+          enemy.fireCooldown-=dt;
+          const castle={x:920,y:380};
+          if(enemy.fireCooldown<=0 && distance(enemy,castle)<=enemy.range) {
+            enemyShots.push({x:enemy.x,y:enemy.y,targetX:castle.x,targetY:castle.y,damage:enemy.attackDamage,speed:260});
+            enemy.fireCooldown=enemy.fireInterval;
+          }
+        }
+        for(const tower of towers) {
+          if(tower.unitType===2) continue;
+          if(tower.unitType===5) continue;
+          if(tower.unitType===4) {
+            if(!running) continue;
+            if(tower.spawning) {
+              tower.spawnEffectTime-=dt;
+              if(tower.spawnEffectTime<=0) { tower.spawning=false;spawnGolem(tower); }
+            } else if(golems.length+towers.filter(factory=>factory.unitType===4&&factory.spawning).length<GOLEM_LIMIT) {
+              tower.spawnTimer-=dt;
+              if(tower.spawnTimer<=0) { tower.spawnTimer=tower.spawnInterval;tower.spawning=true;tower.spawnEffectTime=1.08; }
+            }
+            continue;
+          }
+          if(tower.unitType===3&&tower.overheatTime>0) {
+            tower.overheatTime=Math.max(0,tower.overheatTime-dt);
+            if(tower.overheatTime===0) tower.heat=0;
+          }
+          tower.cooldown-=dt;
+          if(tower.unitType===3&&tower.overheatTime>0) continue;
+          let target=null,nearest=tower.range;
+          for(const enemy of enemies) { if(enemy.dead) continue;const d=distance(tower,enemy);if(d<nearest){nearest=d;target=enemy;} }
+          if(target) {
+            const config=tower.unitType===3 ? null : turretConfig(tower);
+            const pivotX=tower.unitType===3 ? tower.x : tower.x-config.baseX+config.pivotSourceX/config.sourceWidth*config.width;
+            const pivotY=tower.unitType===3 ? tower.y-6 : tower.y-config.baseY+config.pivotSourceY/config.sourceHeight*config.height;
+            tower.aimAngle=Math.atan2(target.y-pivotY,target.x-pivotX);
+            if(tower.cooldown<=0) {
+              const muzzle=tower.unitType===3 ? unitThreeMuzzle(tower) : turretMuzzle(tower);
+              const supportBonus=supportBonusFor(tower);
+              shots.push({x:muzzle.x,y:muzzle.y,target,damage:tower.damage+supportBonus});playFireSound();tower.cooldown=tower.fireInterval;
+              if(tower.unitType===3) {
+                const stats=unitThreeStats[tower.tier];tower.heat=Math.min(stats.heatCapacity,tower.heat+stats.heatPerShot);
+                if(tower.heat>=stats.heatCapacity) tower.overheatTime=8;
+              }
+            }
+          }
+        }
+        for(const shot of shots) {
+          if(!enemies.includes(shot.target)) { shot.dead=true; continue; }
+          if(shot.target.type==='bossFinal'&&shot.target.laserStarted&&!shot.target.laserFired) { shot.dead=true;continue; }
+          const dx=shot.target.x-shot.x,dy=shot.target.y-shot.y,d=Math.hypot(dx,dy),step=430*dt;
+          if(d<=step+5) { shot.dead=true; if(!shot.target.dead) { shot.target.hp-=shot.damage; if(shot.target.hp<=0){shot.target.dead=true;earnKillGold(shot.target.reward);} } }
+          else { shot.x+=dx/d*step; shot.y+=dy/d*step; }
+        }
+        for(const shot of enemyShots) {
+          const dx=shot.targetX-shot.x,dy=shot.targetY-shot.y,d=Math.hypot(dx,dy),step=shot.speed*dt;
+          if(d<=step+5) { lives-=shot.damage; shot.dead=true; }
+          else { shot.x+=dx/d*step; shot.y+=dy/d*step; }
+        }
+        updateGolems(dt);
+        enemyShots=enemyShots.filter(s=>!s.dead);
+        shots=shots.filter(s=>!s.dead); enemies=enemies.filter(e=>!e.dead);
+        if(lives<=0) { lives=0; running=false; ended=true; won=false; say('성이 무너졌습니다. 새로고침하면 다시 도전할 수 있어요.'); }
+        if(running && spawnLeft===0 && enemies.length===0) {
+          running=false;
+          const clearBonus=wave<50 ? wave*2 : 50;
+          earnGold(clearBonus);
+          if(wave===100) { ended=true; won=true; startCredits(); say(`최종 보스를 물리쳤습니다! 100웨이브 방어 성공! 보너스 골드 +${clearBonus}`); }
+          else say(`웨이브 ${wave} 방어 성공! 보너스 골드 +${clearBonus}`);
+        }
+        updateStats();
+      }
+      function draw() {
+        ctx.clearRect(0,0,W,H);
+        ctx.fillStyle='#29443d';ctx.fillRect(0,0,W,H);
+        for(let y=0;y<H;y+=cell) for(let x=0;x<W;x+=cell) {
+          const n=((x/cell*13+y/cell*7)%5)*.012;
+          ctx.fillStyle=`rgba(157,205,153,${.025+n})`;ctx.fillRect(x,y,cell,cell);
+          ctx.strokeStyle='#d4e7cd0c';ctx.strokeRect(x+.5,y+.5,cell,cell);
+        }
+        ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(...route[0]);for(let i=1;i<route.length;i++)ctx.lineTo(...route[i]);
+        ctx.strokeStyle='#162b2a';ctx.lineWidth=76;ctx.stroke();ctx.strokeStyle='#65745a';ctx.lineWidth=62;ctx.stroke();
+        ctx.setLineDash([7,13]);ctx.strokeStyle='#b4ad7a55';ctx.lineWidth=2;ctx.stroke();ctx.setLineDash([]);
+        for(const summon of pendingSummons) {
+          if(spawnPortalImage.complete && spawnPortalImage.naturalWidth) {
+            ctx.save();ctx.globalCompositeOperation='screen';ctx.drawImage(spawnPortalImage,summon.x-52,summon.y-34,104,68);ctx.restore();
+          }
+        }
+        // Start and medieval castle
+        ctx.fillStyle='#d18b68';ctx.beginPath();ctx.arc(24,120,13,0,Math.PI*2);ctx.fill();ctx.fillStyle='#fff';ctx.font='12px system-ui';ctx.fillText('입구',8,91);
+        ctx.fillStyle='#13211f88';ctx.beginPath();ctx.ellipse(920,433,43,9,0,0,Math.PI*2);ctx.fill();
+        // Side towers and the tall central keep
+        ctx.fillStyle='#46545b';ctx.fillRect(881,361,25,72);ctx.fillRect(934,361,25,72);
+        ctx.fillStyle='#7d8b90';ctx.fillRect(884,363,18,68);ctx.fillRect(937,363,18,68);
+        ctx.fillStyle='#a8b2b3';ctx.fillRect(884,354,18,12);ctx.fillRect(937,354,18,12);
+        ctx.fillStyle='#69777d';ctx.fillRect(881,350,25,7);ctx.fillRect(934,350,25,7);
+        ctx.fillStyle='#a8b2b3';ctx.fillRect(883,345,7,9);ctx.fillRect(895,345,7,9);ctx.fillRect(936,345,7,9);ctx.fillRect(948,345,7,9);
+        // Main keep: narrow and noticeably taller than the side walls
+        ctx.fillStyle='#39474e';ctx.fillRect(900,324,40,109);
+        ctx.fillStyle='#89969a';ctx.fillRect(904,326,32,105);
+        ctx.fillStyle='#aeb8b7';ctx.fillRect(904,326,6,105);
+        ctx.fillStyle='#59676d';ctx.fillRect(930,326,6,105);
+        ctx.fillStyle='#69777d';ctx.fillRect(899,320,42,9);
+        ctx.fillStyle='#aeb8b7';ctx.fillRect(901,313,8,9);ctx.fillRect(916,313,8,9);ctx.fillRect(931,313,8,9);
+        // Stone courses and narrow arrow slits
+        ctx.strokeStyle='#d4dddd55';ctx.lineWidth=1;
+        for(let y=344;y<430;y+=17) { ctx.beginPath();ctx.moveTo(885,y);ctx.lineTo(902,y);ctx.moveTo(938,y);ctx.lineTo(954,y);ctx.moveTo(905,y);ctx.lineTo(935,y);ctx.stroke(); }
+        ctx.fillStyle='#28363c';ctx.fillRect(890,374,4,13);ctx.fillRect(946,374,4,13);ctx.fillRect(918,350,5,14);ctx.fillRect(918,377,5,14);
+        // Arched wooden gate and a small banner
+        ctx.fillStyle='#39434a';ctx.beginPath();ctx.moveTo(910,431);ctx.lineTo(910,410);ctx.arc(920,410,10,Math.PI,0);ctx.lineTo(930,431);ctx.closePath();ctx.fill();
+        ctx.strokeStyle='#9b7954';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(920,320);ctx.lineTo(920,295);ctx.stroke();
+        ctx.fillStyle='#b84e55';ctx.beginPath();ctx.moveTo(921,296);ctx.lineTo(940,301);ctx.lineTo(921,310);ctx.closePath();ctx.fill();
+        ctx.fillStyle='#fff';ctx.font='12px system-ui';ctx.fillText('성',913,307);
+        ctx.fillStyle='#101820';ctx.fillRect(883,447,74,8);ctx.fillStyle='#ef7081';ctx.fillRect(883,447,74*Math.max(0,lives/maxLives),8);
+        if(hoveredTower) {
+          ctx.beginPath();ctx.arc(hoveredTower.x,hoveredTower.y,hoveredTower.range,0,Math.PI*2);
+          ctx.fillStyle='#8df0c018';ctx.fill();ctx.strokeStyle='#8df0c088';ctx.lineWidth=2;ctx.stroke();
+        }
+        for(const tower of towers) {
+          if(tower.unitType===2) {
+            if(unitTwoImage.complete && unitTwoImage.naturalWidth) ctx.drawImage(unitTwoImage,tower.x-34,tower.y-22,68,44);
+            else { ctx.beginPath();ctx.arc(tower.x,tower.y,23,0,Math.PI*2);ctx.fillStyle='#263d42';ctx.fill();ctx.strokeStyle='#b8c7c5';ctx.lineWidth=2;ctx.stroke(); }
+            continue;
+          }
+          if(tower.unitType===3) { drawUnitThree(tower); continue; }
+          if(tower.unitType===4) { drawIronForge(tower); continue; }
+          if(tower.unitType===5) {
+            if(dispenserImage.complete&&dispenserImage.naturalWidth) ctx.drawImage(dispenserImage,tower.x-37,tower.y-42,74,84);
+            else { ctx.beginPath();ctx.arc(tower.x,tower.y,28,0,Math.PI*2);ctx.fillStyle='#90db72';ctx.fill();ctx.strokeStyle='#3ac753';ctx.lineWidth=4;ctx.stroke(); }
+            continue;
+          }
+          const c=turretConfig(tower);
+          if(c.base.complete && c.base.naturalWidth && c.head.complete && c.head.naturalWidth) {
+            const pivotX=tower.x-c.baseX+c.pivotSourceX/c.sourceWidth*c.width;
+            const pivotY=tower.y-c.baseY+c.pivotSourceY/c.sourceHeight*c.height;
+            ctx.drawImage(c.base,tower.x-c.baseX,tower.y-c.baseY,c.width,c.height);
+            // Fixed swivel ring keeps the rotating head seated on its pedestal.
+            const ringX=c.tier===3?12:c.upgraded?10:9,ringY=c.tier===3?8:c.upgraded?7:6;
+            const neckBottom=Math.max(pivotY+9,tower.y-10);
+            ctx.beginPath();ctx.moveTo(pivotX-8,pivotY+2);ctx.lineTo(pivotX-6,neckBottom);ctx.lineTo(pivotX+6,neckBottom);ctx.lineTo(pivotX+8,pivotY+2);ctx.closePath();
+            ctx.fillStyle='#465148';ctx.fill();ctx.strokeStyle='#303b36';ctx.lineWidth=1;ctx.stroke();
+            ctx.fillStyle='#879080';ctx.fillRect(pivotX-5,pivotY+3,3,Math.max(4,neckBottom-pivotY-3));
+            ctx.beginPath();ctx.ellipse(pivotX,pivotY+1,ringX+1,ringY+1,0,0,Math.PI*2);ctx.fillStyle='#303b36';ctx.fill();
+            ctx.beginPath();ctx.ellipse(pivotX,pivotY,ringX,ringY,0,0,Math.PI*2);
+            ctx.fillStyle='#667064';ctx.fill();ctx.strokeStyle='#a7a181';ctx.lineWidth=1;ctx.stroke();
+            ctx.save();ctx.translate(pivotX,pivotY);
+            ctx.rotate((tower.aimAngle ?? c.defaultAngle)-c.defaultAngle);
+            ctx.drawImage(c.head,-c.pivotSourceX/c.sourceWidth*c.width,-c.pivotSourceY/c.sourceHeight*c.height,c.width,c.height);ctx.restore();
+            ctx.beginPath();ctx.ellipse(pivotX,pivotY,4,3,0,0,Math.PI*2);ctx.fillStyle='#3a443d';ctx.fill();ctx.strokeStyle='#c1b58b';ctx.lineWidth=1;ctx.stroke();
+          } else {
+            ctx.beginPath();ctx.arc(tower.x,tower.y,23,0,Math.PI*2);ctx.fillStyle='#10241f';ctx.fill();
+            ctx.beginPath();ctx.arc(tower.x,tower.y,18,0,Math.PI*2);ctx.fillStyle='#72d5a8';ctx.fill();
+          }
+        }
+        for(const golem of golems) drawGolem(golem);
+        drawPlacementGhost();
+        for(const enemy of enemies) {
+          if(enemy.aura) {
+            ctx.beginPath();ctx.arc(enemy.x,enemy.y,enemy.aura,0,Math.PI*2);ctx.fillStyle='#fa70bc12';ctx.fill();ctx.strokeStyle='#fa70bc55';ctx.lineWidth=2;ctx.stroke();
+          }
+          ctx.beginPath();ctx.arc(enemy.x,enemy.y,enemy.radius,0,Math.PI*2);ctx.fillStyle=enemy.color;ctx.fill();ctx.strokeStyle=enemy.type.startsWith('boss')?'#fff1c9':'#521f27';ctx.lineWidth=enemy.type.startsWith('boss')?4:3;ctx.stroke();
+          if(enemy.type.startsWith('boss')) {
+            ctx.beginPath();ctx.arc(enemy.x,enemy.y,enemy.radius+5,0,Math.PI*2);ctx.strokeStyle=`${enemy.color}99`;ctx.lineWidth=2;ctx.stroke();
+          }
+          if(enemy.type==='bossFinal' && (enemy.swordWindup>0 || enemy.swordSwingTime>0)) {
+            const progress=enemy.swordSwingTime>0 ? 1-enemy.swordSwingTime/.6 : 0;
+            const angle=enemy.swordSwingTime>0 ? enemy.swordDirection*(-1.15+progress*2.3) : enemy.swordDirection*-.85;
+            ctx.save();ctx.translate(enemy.x,enemy.y-12);ctx.rotate(angle);
+            ctx.shadowColor='#ffd166';ctx.shadowBlur=14;ctx.globalAlpha=enemy.swordWindup>0?.8:1;ctx.globalCompositeOperation='screen';
+            if(finalBossSwordImage.complete && finalBossSwordImage.naturalWidth) ctx.drawImage(finalBossSwordImage,-68,-68,136,136);
+            else { ctx.strokeStyle='#f5d87c';ctx.lineWidth=10;ctx.beginPath();ctx.moveTo(-35,-35);ctx.lineTo(38,38);ctx.stroke(); }
+            ctx.restore();
+            if(enemy.swordWindup>0 && enemy.swordTarget) {
+              ctx.beginPath();ctx.arc(enemy.swordTarget.x,enemy.swordTarget.y,28,0,Math.PI*2);ctx.strokeStyle='#ff6677';ctx.lineWidth=3;ctx.stroke();
+            }
+          }
+        if(enemy.type==='bossFinal' && enemy.laserStarted && enemy.laserSource && towers.includes(enemy.laserSource) && (enemy.laserCharge>0 || enemy.laserActive>0)) {
+          const source=enemy.laserSource,active=enemy.laserActive>0;
+          ctx.save();ctx.globalCompositeOperation='lighter';ctx.globalAlpha=active?1:.42;
+          const beam=ctx.createLinearGradient(source.x,source.y,enemy.x,enemy.y);
+          beam.addColorStop(0,'#28ff45');beam.addColorStop(.5,'#d8ff77');beam.addColorStop(1,'#32ff8c');
+          ctx.beginPath();ctx.moveTo(source.x,source.y);ctx.lineTo(enemy.x,enemy.y);
+          ctx.strokeStyle=beam;ctx.lineCap='round';ctx.lineWidth=active?22:4;ctx.shadowColor='#4cff38';ctx.shadowBlur=active?30:12;ctx.stroke();
+          if(active) {
+            ctx.beginPath();ctx.moveTo(source.x,source.y);ctx.lineTo(enemy.x,enemy.y);ctx.strokeStyle='#f4ffbf';ctx.lineWidth=5;ctx.shadowBlur=18;ctx.stroke();
+            const dx=enemy.x-source.x,dy=enemy.y-source.y;
+            for(let i=0;i<8;i++) {
+              const t=(enemy.laserBeamTime*2.4+i/8)%1,px=source.x+dx*t,py=source.y+dy*t;
+              ctx.beginPath();ctx.arc(px,py,3+(i%3),0,Math.PI*2);ctx.fillStyle=i%2?'#d7ff56':'#53ff89';ctx.fill();
+            }
+          }
+          ctx.restore();
+        }
+          const barWidth=enemy.type.startsWith('boss')?46:30,barY=enemy.y-enemy.radius-9;
+          ctx.fillStyle='#481e24';ctx.fillRect(enemy.x-barWidth/2,barY,barWidth,5);ctx.fillStyle=enemy.color;ctx.fillRect(enemy.x-barWidth/2,barY,barWidth*Math.max(0,enemy.hp/enemy.maxHp),5);
+        }
+        for(const shot of shots) { ctx.beginPath();ctx.arc(shot.x,shot.y,4,0,Math.PI*2);ctx.fillStyle='#fff3a3';ctx.fill(); }
+        for(const shot of enemyShots) { ctx.beginPath();ctx.arc(shot.x,shot.y,6,0,Math.PI*2);ctx.fillStyle='#c17cff';ctx.fill();ctx.strokeStyle='#f4dcff';ctx.lineWidth=2;ctx.stroke(); }
+        if(ended) { ctx.fillStyle='#08100dcc';ctx.fillRect(0,0,W,H);ctx.fillStyle=won?'#ffd477':'#fff';ctx.textAlign='center';ctx.font='bold 34px system-ui';ctx.fillText(won?'최종 보스 처치!':'성이 무너졌어요',W/2,H/2);ctx.font='16px system-ui';ctx.fillText(won?'100웨이브 방어 성공!':'아래의 재시작하기 버튼을 눌러 다시 도전하세요',W/2,H/2+34);ctx.textAlign='left'; }
+      }
+      function frame(now) { const dt=Math.min((now-lastTime)/1000||0,.04);lastTime=now;update(dt);draw();requestAnimationFrame(frame); }
+      updateStats();requestAnimationFrame(frame);
+    })();
+  </script>
+  <script>
+    (() => {
+      const dialog = document.querySelector('#authDialog');
+      const form = document.querySelector('#authForm');
+      const title = document.querySelector('#authTitle');
+      const nameWrap = document.querySelector('#authNameWrap');
+      const nameInput = document.querySelector('#authName');
+      const usernameInput = document.querySelector('#authUsername');
+      const passwordInput = document.querySelector('#authPassword');
+      const confirmWrap = document.querySelector('#authConfirmWrap');
+      const confirmInput = document.querySelector('#authConfirm');
+      const error = document.querySelector('#authError');
+      const submit = document.querySelector('#authSubmit');
+      const switchButton = document.querySelector('#authSwitch');
+      const accountStatus = document.querySelector('#accountStatus');
+      const loginButton = document.querySelector('#loginButton');
+      const signupButton = document.querySelector('#signupButton');
+      const logoutButton = document.querySelector('#logoutButton');
+      const accountsKey = 'ironBastionAccounts';
+      const sessionKey = 'ironBastionSession';
+      let mode = 'login';
+
+      function getAccounts() {
+        try { return JSON.parse(localStorage.getItem(accountsKey) || '{}'); }
+        catch { return {}; }
+      }
+      function renderAccount() {
+        const email = localStorage.getItem(sessionKey);
+        const account = email ? getAccounts()[email] : null;
+        const signedIn = Boolean(account);
+        accountStatus.textContent = signedIn ? `안녕하세요, ${account.name}님` : '로그인하지 않았습니다';
+        accountStatus.classList.toggle('account-email', signedIn);
+        loginButton.hidden = signedIn;
+        signupButton.hidden = signedIn;
+        logoutButton.hidden = !signedIn;
+        if (email && !signedIn) localStorage.removeItem(sessionKey);
+      }
+      function setMode(nextMode) {
+        mode = nextMode;
+        const registering = mode === 'signup';
+        title.textContent = registering ? '회원가입' : '로그인';
+        submit.textContent = registering ? '가입하기' : '로그인';
+        nameWrap.hidden = !registering;
+        nameInput.required = registering;
+        confirmWrap.hidden = !registering;
+        confirmInput.required = registering;
+        passwordInput.autocomplete = registering ? 'new-password' : 'current-password';
+        switchButton.textContent = registering ? '이미 계정이 있으신가요? 로그인' : '계정이 없으신가요? 회원가입';
+        error.textContent = '';
+      }
+      function openAuth(nextMode) {
+        setMode(nextMode);
+        form.reset();
+        error.textContent = '';
+        dialog.showModal();
+        (nextMode === 'signup' ? nameInput : usernameInput).focus();
+      }
+      async function derivePassword(password, salt) {
+        const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits']);
+        const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', salt, iterations: 210000, hash: 'SHA-256' }, material, 256);
+        return Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2, '0')).join('');
+      }
+      function equalHash(a, b) {
+        if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+        let difference = 0;
+        for (let i = 0; i < a.length; i++) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
+        return difference === 0;
+      }
+
+      loginButton.addEventListener('click', () => openAuth('login'));
+      signupButton.addEventListener('click', () => openAuth('signup'));
+      logoutButton.addEventListener('click', () => {
+        localStorage.removeItem(sessionKey);
+        renderAccount();
+      });
+      document.querySelector('#authCancel').addEventListener('click', () => dialog.close());
+      switchButton.addEventListener('click', () => {
+        const nextMode = mode === 'login' ? 'signup' : 'login';
+        setMode(nextMode);
+      });
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        error.textContent = '';
+        submit.disabled = true;
+        const username = usernameInput.value.trim().toLowerCase();
+        const password = passwordInput.value;
+        try {
+          if (!crypto?.subtle || !crypto?.getRandomValues) throw new Error('안전한 암호화 기능을 사용할 수 없습니다. localhost 또는 HTTPS에서 열어 주세요.');
+          const accounts = getAccounts();
+          if (mode === 'signup') {
+            if (!/^[a-z0-9가-힣_]{3,20}$/i.test(username)) throw new Error('아이디는 한글, 영문, 숫자, 밑줄로 3~20자 입력해 주세요.');
+            if (accounts[username]) throw new Error('이미 사용 중인 아이디입니다.');
+            if (password.length < 8) throw new Error('비밀번호를 8자 이상 입력해 주세요.');
+            if (password !== confirmInput.value) throw new Error('비밀번호 확인이 일치하지 않습니다.');
+            const salt = crypto.getRandomValues(new Uint8Array(16));
+            accounts[username] = {
+              name: nameInput.value.trim(),
+              salt: Array.from(salt, byte => byte.toString(16).padStart(2, '0')).join(''),
+              passwordHash: await derivePassword(password, salt)
+            };
+            localStorage.setItem(accountsKey, JSON.stringify(accounts));
+          } else {
+            const account = accounts[username];
+            if (!account) throw new Error('아이디를 찾을 수 없습니다. 아이디를 확인하거나 회원가입해 주세요.');
+            const salt = Uint8Array.from(account.salt.match(/.{2}/g), pair => parseInt(pair, 16));
+            const candidate = await derivePassword(password, salt);
+            if (!equalHash(candidate, account.passwordHash)) throw new Error('아이디 또는 비밀번호가 올바르지 않습니다.');
+          }
+          localStorage.setItem(sessionKey, username);
+          renderAccount();
+          dialog.close();
+          form.reset();
+        } catch (cause) {
+          error.textContent = cause?.name === 'QuotaExceededError'
+            ? '브라우저 저장 공간이 부족합니다.'
+            : cause?.name === 'Error' ? cause.message : '처리 중 오류가 발생했습니다. 다시 시도해 주세요.';
+        } finally {
+          submit.disabled = false;
+        }
+      });
+      renderAccount();
+    })();
+  </script>
+  <script>
+    (() => {
+      const copyButton = document.querySelector('#copyGameLink');
+      const downloadButton = document.querySelector('#downloadGame');
+      const status = document.querySelector('#shareStatus');
+      const gameAssets = [
+        '\x74urret.png', '\x75nit-02.png',
+        '\x48AYMAK6NFZX4nTgXPKLWfGIZpFyeamuV_YQkKAzkPIX12-p1FWjgvhtn2ugPqqyWb-7E7H56mOM76dJqkpeFtQ.webp',
+        '\x69ron-forge.png', '\x70ngtree-vector-lock-icon-png-image_318067.jpg',
+        '\x74urret-base-attached.png', '\x74urret-head-attached.png', '\x46O-pB7IVUAEteSW.webp',
+        '\x6e2yKgDq5piGepjjiis5xDlWHQg5P0OvGWkeWmgQrzOKYR4v9ewNqaeZudQIcbCrro-4jzq9WdL0w4NxyQDaO_w.webp',
+        '\x6cqn3Ia2r2iJuwABlfStR76mqeVHKHfuyJgYmbod5qkVAkRPx2jOxms4zDUbG9LFanr6mAhVslEQ6Iyhg3nJeAg.webp',
+        '\x69ron-forge-summon.png', '\x69ron-golem.png', '\x69ron-golem-attack-1.png',
+        '\x69ron-golem-attack-2.png', '\x69ron-golem-attack-3.png', '\x6eoFilter.png',
+        '\x44ispenser_(S)_JE4.png', '\x74urret-v2-base-attached.png', '\x74urret-v2-head-attached.png',
+        '\x74urret-v3-base-attached.png', '\x74urret-v3-head-attached.png', '\x66ire-sound.mp3'
+      ];
+
+      async function copyText(value) {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(value);
+          return;
+        }
+        const input = document.createElement('textarea');
+        input.value = value;
+        input.style.position = 'fixed';
+        input.style.opacity = '0';
+        document.body.append(input);
+        input.select();
+        const copied = document.execCommand('copy');
+        input.remove();
+        if (!copied) throw new Error('복사 기능을 사용할 수 없습니다.');
+      }
+
+      copyButton.addEventListener('click', async () => {
+        if (location.protocol === 'file:') {
+          status.textContent = '공유하려면 게임을 웹사이트에 먼저 배포해야 합니다.';
+          return;
+        }
+        const shareUrl = `${location.origin}${location.pathname}`;
+        try {
+          await copyText(shareUrl);
+          status.textContent = '게임 주소를 클립보드에 복사했습니다.';
+        } catch {
+          status.textContent = '주소를 복사하지 못했습니다. 브라우저 권한을 확인해 주세요.';
+        }
+      });
+
+      downloadButton.addEventListener('click', async () => {
+        downloadButton.disabled = true;
+        status.textContent = '게임 파일을 준비하고 있습니다…';
+        try {
+          if (location.protocol === 'file:') throw new Error('다운로드를 만들려면 웹 서버에서 게임을 열어 주세요.');
+          let html = `<!doctype html>\n${document.documentElement.outerHTML}`;
+          for (const asset of gameAssets) {
+            const response = await fetch(new URL(asset, location.href));
+            if (!response.ok) throw new Error(`파일을 불러오지 못했습니다: ${asset}`);
+            const blob = await response.blob();
+            const dataUrl = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(reader.result);
+              reader.onerror = () => reject(reader.error);
+              reader.readAsDataURL(blob);
+            });
+            html = html.split(asset).join(dataUrl);
+          }
+          const file = new Blob([html], { type: 'text/html;charset=utf-8' });
+          const url = URL.createObjectURL(file);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = 'Iron-Bastion.html';
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+          status.textContent = '이미지와 소리를 포함한 게임 파일을 다운로드했습니다.';
+        } catch (error) {
+          status.textContent = error.message || '다운로드 준비 중 오류가 발생했습니다.';
+        } finally {
+          downloadButton.disabled = false;
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
